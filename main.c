@@ -6,9 +6,10 @@
 #define MAP_H 16
 #define VIEW_W 15
 #define VIEW_H 9
-#define MAX_UNITS 16
-#define MAX_CITIES 8
+#define MAX_UNITS 24
+#define MAX_CITIES 12
 #define TILE_OFFSET 64
+#define NUM_TECHS 6
 
 // 4bpp (16 colors per tile) 8x8 font bitmaps
 const uint8_t font_1bpp[48][8] = {
@@ -126,7 +127,7 @@ const uint8_t spr_tiles_2bpp[] = {
     0x80,0x80,0xC0,0x40,0xC0,0xC0,0x80,0x80, 0xE0,0xE0,0xD0,0x90,0xD0,0xD0,0x90,0x90,
     0x07,0x07,0x03,0x03,0x03,0x02,0x02,0x02, 0x02,0x02,0x06,0x06,0x00,0x00,0x00,0x00,
     0xD0,0xD0,0xE0,0xE0,0xC0,0x40,0x40,0x40, 0x40,0x40,0x60,0x60,0x00,0x00,0x00,0x00,
-    // 4: Enemy Brute (16x16)
+    // 4: Enemy Warlord (16x16)
     0x08,0x08,0x0C,0x08,0x07,0x03,0x05,0x07, 0x03,0x03,0x0F,0x0D,0x0F,0x0F,0x0D,0x0F,
     0x10,0x10,0x30,0x10,0xE0,0xC0,0xA0,0xE0, 0xC0,0xC0,0xF0,0xB0,0xF0,0xF0,0xB0,0xF0,
     0x07,0x07,0x03,0x03,0x03,0x02,0x02,0x02, 0x06,0x06,0x0E,0x0E,0x00,0x00,0x00,0x00,
@@ -164,8 +165,27 @@ const uint16_t bass_notes[32] = {
     N_C3, N_REST, N_C3, N_REST,   N_A2, N_REST, N_D3, N_REST
 };
 
+const uint16_t tech_costs[NUM_TECHS] = { 15, 25, 30, 40, 55, 80 };
+const char *tech_names[NUM_TECHS] = {
+    "1. ARCHERY (15S)",
+    "2. SAILING (25S)",
+    "3. MASONRY (30S)",
+    "4. IRONWRK (40S)",
+    "5. MATH    (55S)",
+    "6. SCI WIN (80S)"
+};
+const char *tech_descs[NUM_TECHS] = {
+    "UNLOCKS RANGED ARCHER",
+    "UNITS CROSS WATER TILES",
+    "+2 PROD/TRN & CITY DEF",
+    "+1 ATK & +1 HP ALL UNITS",
+    "+1 ARCHER ATK & +6 LIB",
+    "LAUNCH SPACE VICTORY!"
+};
+
+// Unit types: 1=Settler, 2=Warrior, 3=Archer
 typedef struct {
-    uint8_t active, owner, type, x, y, hp, max_hp, moves;
+    uint8_t active, owner, type, x, y, hp, max_hp, moves, dest_x, dest_y;
 } Unit;
 
 typedef struct {
@@ -200,12 +220,14 @@ uint8_t cam_x = 0, cam_y = 0;
 int8_t selected_unit = -1;
 uint16_t turn = 1;
 uint16_t prod = 6, science = 4;
+uint16_t ai_prod = 4;
 
 uint8_t tech_unlocked = 0;
 uint8_t hard_mode = 0;
 uint8_t music_on = 1;
-uint8_t ui_mode = 3;
+uint8_t ui_mode = 3; // 0=Map, 1=Tech, 2=City, 3=Title, 4=Help
 uint8_t menu_idx = 0;
+uint8_t tech_scroll = 0;
 uint8_t game_over = 0;
 uint8_t anim_timer = 0;
 uint8_t event_msg = 0;
@@ -216,14 +238,12 @@ uint8_t sfx_hold = 0;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
 
-// GBA Sound Hardware (PSG Channels 1, 2, 4 + SOUNDBIAS for HLE emulators)
 void init_audio(void) {
-    REG_SOUNDCNT_X = 0x0080; // 1. Master sound ON FIRST (unlocks 0x60-0x81)
-    REG_SOUNDBIAS  = 0x0200; // 2. Center DC bias (required when running without gba_bios.bin)
-    REG_SOUNDCNT_L = 0xFF77; // 3. Enable all PSG channels L&R at max volume (7/7)
-    REG_SOUNDCNT_H = 0x0002; // 4. PSG 100% volume ratio
+    REG_SOUNDCNT_X = 0x0080;
+    REG_SOUNDBIAS  = 0x0200;
+    REG_SOUNDCNT_L = 0xFF77;
+    REG_SOUNDCNT_H = 0x0002;
 
-    // Immediate startup chime on Channel 1 (A4)
     REG_SOUND1CNT_L = 0x0000;
     REG_SOUND1CNT_H = 0xF380;
     REG_SOUND1CNT_X = 0x8000 | (N_A4 & 0x07FF);
@@ -297,49 +317,41 @@ void init_graphics(void) {
     uint32_t *bg_vram = (uint32_t *)CHAR_BASE_BLOCK(0);
     uint32_t *obj_vram = (uint32_t *)OBJ_BASE_ADR;
 
-    // Pal 0: HUD & Plains
     BG_PALETTE[0]  = RGB5(0, 0, 0);
     BG_PALETTE[1]  = RGB5(22, 30, 18);
     BG_PALETTE[2]  = RGB5(10, 22, 10);
     BG_PALETTE[3]  = RGB5(31, 31, 31);
 
-    // Pal 1: Forest
     BG_PALETTE[16 + 0] = RGB5(22, 30, 18);
     BG_PALETTE[16 + 1] = RGB5(8, 24, 10);
     BG_PALETTE[16 + 2] = RGB5(2, 14, 5);
     BG_PALETTE[16 + 3] = RGB5(2, 6, 3);
 
-    // Pal 2: Mountain
     BG_PALETTE[32 + 0] = RGB5(22, 30, 18);
     BG_PALETTE[32 + 1] = RGB5(22, 23, 25);
     BG_PALETTE[32 + 2] = RGB5(12, 13, 15);
     BG_PALETTE[32 + 3] = RGB5(4, 5, 7);
 
-    // Pal 3: Water
     BG_PALETTE[48 + 0] = RGB5(31, 31, 31);
     BG_PALETTE[48 + 1] = RGB5(12, 26, 31);
     BG_PALETTE[48 + 2] = RGB5(3, 12, 26);
     BG_PALETTE[48 + 3] = RGB5(1, 4, 14);
 
-    // Pal 4: Player City
     BG_PALETTE[64 + 0] = RGB5(22, 30, 18);
     BG_PALETTE[64 + 1] = RGB5(6, 14, 30);
     BG_PALETTE[64 + 2] = RGB5(28, 22, 4);
     BG_PALETTE[64 + 3] = RGB5(2, 5, 14);
 
-    // Pal 5: Enemy Citadel
     BG_PALETTE[80 + 0] = RGB5(22, 30, 18);
     BG_PALETTE[80 + 1] = RGB5(28, 5, 5);
     BG_PALETTE[80 + 2] = RGB5(16, 2, 2);
     BG_PALETTE[80 + 3] = RGB5(4, 2, 3);
 
-    // Pal 6: Ancient Ruins
     BG_PALETTE[96 + 0] = RGB5(22, 30, 18);
     BG_PALETTE[96 + 1] = RGB5(30, 25, 10);
     BG_PALETTE[96 + 2] = RGB5(20, 14, 4);
     BG_PALETTE[96 + 3] = RGB5(8, 5, 2);
 
-    // Sprite Palettes
     SPRITE_PALETTE[1] = RGB5(31, 28, 4);
     SPRITE_PALETTE[2] = RGB5(26, 16, 0);
     SPRITE_PALETTE[3] = RGB5(0, 0, 0);
@@ -424,10 +436,20 @@ int8_t city_at(uint8_t x, uint8_t y) {
     return -1;
 }
 
-uint8_t count_player_cities(void) {
+uint8_t count_cities(uint8_t owner) {
     uint8_t i, count = 0;
     for (i = 0; i < MAX_CITIES; i++) {
-        if (cities[i].active && cities[i].owner == 1) count++;
+        if (cities[i].active && cities[i].owner == owner) count++;
+    }
+    return count;
+}
+
+uint8_t count_units(uint8_t owner, uint8_t type_filter) {
+    uint8_t i, count = 0;
+    for (i = 0; i < MAX_UNITS; i++) {
+        if (units[i].active && units[i].owner == owner) {
+            if (type_filter == 0 || units[i].type == type_filter) count++;
+        }
     }
     return count;
 }
@@ -517,7 +539,13 @@ void update_sprites(void) {
 
     for (i = 0; i < MAX_UNITS; i++) {
         if (units[i].active) {
-            uint16_t tile = (units[i].owner == 1) ? (units[i].type * 4) : 16;
+            uint16_t tile;
+            if (units[i].owner == 1) {
+                tile = units[i].type * 4;
+            } else {
+                // Enemy Settler uses tile 4 (Settler sprite) in Red palette!
+                tile = (units[i].type == 1) ? 4 : 16;
+            }
             uint16_t pal = (units[i].owner == 1) ? 1 : 2;
             int16_t ux = ((int16_t)units[i].x - cam_x) * 16;
             int16_t uy = ((int16_t)units[i].y - cam_y) * 16 + 16;
@@ -543,44 +571,49 @@ void draw_title_screen(void) {
                                     : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
     print_at(8, 13, (menu_idx == 3) ? "> HOW TO PLAY" : "  HOW TO PLAY");
 
-    print_at(6, 17, "16X16 GBA EDITION");
+    print_at(5, 17, "6-TECH 4X GBA EDITION");
 }
 
 void draw_help_screen(void) {
     clear_hud_layer();
-    print_at(4, 2,  "===== HOW TO PLAY =====");
-    print_at(4, 4,  "A: SELECT / MOVE / ATK");
-    print_at(4, 5,  "B ON SETTLER: NEW CITY");
-    print_at(4, 6,  "B ON CITY: BUILD MENU");
-    print_at(4, 7,  "SELECT: TECH TREE");
-    print_at(4, 8,  "START: END TURN");
+    print_at(3, 2,  "====== HOW TO PLAY ======");
+    print_at(3, 4,  "A: SELECT / MOVE / ATTACK");
+    print_at(3, 5,  "B ON SETTLER: FOUND CITY");
+    print_at(3, 6,  "B ON CITY: BUILD UNITS");
+    print_at(3, 7,  "SELECT: 6-TIER TECH TREE");
+    print_at(3, 8,  "START: END TURN");
 
-    print_at(4, 10, "-STRATEGY TIPS-");
-    print_at(4, 11, "SAILING CROSSES WATER");
-    print_at(4, 12, "CAPTURE AI CITADELS");
-    print_at(4, 13, "OR REACH TECH 4 TO WIN");
+    print_at(3, 10, "-VICTORY CONDITIONS-");
+    print_at(3, 11, "1. CAPTURE ALL AI CITIES");
+    print_at(3, 12, "   (AI SETTLES NEW CITIES!)");
+    print_at(3, 13, "2. RESEARCH TECH 6 (80S)");
 
-    print_at(4, 17, "PRESS B TO RETURN");
+    print_at(3, 17, "PRESS B TO RETURN");
 }
 
 void draw_hud(void) {
     int8_t hover_u = unit_at(cur_x, cur_y);
+    uint8_t ai_cities = count_cities(2);
     char line0[32];
 
-    sprintf(line0, "TURN:%u  PROD:%u  SCI:%u  (%u,%u)     ", turn, prod, science, cur_x, cur_y);
+    sprintf(line0, "T%u P%u S%u AI:%u (%u,%u)     ", turn, prod, science, ai_cities, cur_x, cur_y);
     line0[30] = '\0';
     print_at(0, 0, line0);
 
     if (game_over == 1) {
-        print_at(0, 1, "VICTORY! PRESS START TO MENU  ");
+        print_at(0, 1, "DOMINATION WIN! START=MENU    ");
+    } else if (game_over == 3) {
+        print_at(0, 1, "SCIENCE VICTORY! START=MENU   ");
     } else if (game_over == 2) {
-        print_at(0, 1, "DEFEAT!  PRESS START TO MENU  ");
+        print_at(0, 1, "DEFEAT! PRESS START TO MENU   ");
     } else if (event_msg == 1) {
         print_at(0, 1, "RUINS EXPLORED! +10S +5P!     ");
     } else if (event_msg == 2) {
         print_at(0, 1, "NEW CITY FOUNDED!             ");
     } else if (event_msg == 3) {
         print_at(0, 1, "ENEMY CITADEL CAPTURED!       ");
+    } else if (event_msg == 4) {
+        print_at(0, 1, "ENEMY FOUNDED A NEW CITADEL!  ");
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
         if (u->type == 1) print_at(0, 1, "SETTLER: A=MOVE  B=FOUND CITY ");
@@ -588,8 +621,12 @@ void draw_hud(void) {
         else print_at(0, 1, "ARCHER: RANGE 2  A=ATK  B=CNCL");
     } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == 1) {
         print_at(0, 1, "SETTLER: A=SELECT  B=NEW CITY ");
+    } else if (hover_u != -1 && units[hover_u].owner == 2 && units[hover_u].type == 1) {
+        print_at(0, 1, "ENEMY SETTLER! STOP IT!       ");
     } else if (world[cur_y][cur_x] == 5) {
         print_at(0, 1, "CITY: B=BUILD  SELECT=TECH    ");
+    } else if (world[cur_y][cur_x] == 6) {
+        print_at(0, 1, "AI CITADEL: CAPTURE ALL TO WIN");
     } else if (world[cur_y][cur_x] == 7) {
         print_at(0, 1, "RUINS: MOVE UNIT FOR +10 SCI  ");
     } else if (world[cur_y][cur_x] == 3) {
@@ -601,34 +638,32 @@ void draw_hud(void) {
 
 void draw_tech_menu(void) {
     char buf[32];
+    uint8_t row_idx, t;
     clear_hud_layer();
     REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
 
-    print_at(4, 2, "====== TECH TREE ======");
-    sprintf(buf, "AVAILABLE SCIENCE: %u", science);
-    print_at(4, 3, buf);
+    print_at(3, 1, "====== TECH TREE (1-6) ======");
+    sprintf(buf, "SCIENCE: %u   TIER: %u/6", science, tech_unlocked);
+    print_at(3, 2, buf);
 
-    sprintf(buf, "%c1. ARCHERY (15S) %s", (menu_idx==0)?'>':' ', (tech_unlocked>=1)?"[DONE]":"");
-    print_at(4, 5, buf);
-    print_at(7, 6, "UNLOCKS RANGED ARCHER");
+    // Show 4 visible techs at a time based on tech_scroll
+    for (row_idx = 0; row_idx < 4; row_idx++) {
+        t = tech_scroll + row_idx;
+        if (t >= NUM_TECHS) break;
+        uint8_t y = 4 + row_idx * 3;
+        sprintf(buf, "%c%s %s", (menu_idx == t) ? '>' : ' ',
+                tech_names[t], (tech_unlocked > t) ? "[DONE]" : "");
+        print_at(2, y, buf);
+        print_at(5, y + 1, tech_descs[t]);
+    }
 
-    sprintf(buf, "%c2. SAILING (25S) %s", (menu_idx==1)?'>':' ', (tech_unlocked>=2)?"[DONE]":"");
-    print_at(4, 8, buf);
-    print_at(7, 9, "UNITS CROSS DEEP WATER");
-
-    sprintf(buf, "%c3. IRONWORKING (40S) %s", (menu_idx==2)?'>':' ', (tech_unlocked>=3)?"[DONE]":"");
-    print_at(4, 11, buf);
-    print_at(7, 12, "+1 ATK & HP FOR ALL UNITS");
-
-    sprintf(buf, "%c4. SCIENCE VICTORY (60S)", (menu_idx==3)?'>':' ');
-    print_at(4, 14, buf);
-
-    print_at(4, 17, "A: RESEARCH     B: BACK TO MAP");
+    print_at(2, 17, "UP/DN:SCROLL  A:RESEARCH B:MAP");
 }
 
 void draw_city_menu(void) {
     int8_t c_idx = city_at(cur_x, cur_y);
     uint8_t has_lib = (c_idx != -1) ? cities[c_idx].has_library : 0;
+    uint8_t lib_sci = (tech_unlocked >= 5) ? 6 : 4;
     char buf[32];
 
     clear_hud_layer();
@@ -640,7 +675,7 @@ void draw_city_menu(void) {
 
     sprintf(buf, "%c1. WARRIOR (6P)", (menu_idx==0)?'>':' ');
     print_at(4, 5, buf);
-    sprintf(buf, "MELEE HP:%u ATK:%u", (tech_unlocked>=3)?4:3, (tech_unlocked>=3)?3:2);
+    sprintf(buf, "MELEE HP:%u ATK:%u", (tech_unlocked>=4)?4:3, (tech_unlocked>=4)?3:2);
     print_at(7, 6, buf);
 
     sprintf(buf, "%c2. ARCHER  (8P)", (menu_idx==1)?'>':' ');
@@ -653,7 +688,8 @@ void draw_city_menu(void) {
 
     sprintf(buf, "%c4. LIBRARY (8P) %s", (menu_idx==3)?'>':' ', has_lib ? "[BUILT]" : "");
     print_at(4, 14, buf);
-    print_at(7, 15, "+4 SCIENCE EVERY TURN!");
+    sprintf(buf, "+%u SCIENCE EVERY TURN!", lib_sci);
+    print_at(7, 15, buf);
 
     print_at(4, 17, "A: BUILD        B: BACK TO MAP");
 }
@@ -685,18 +721,52 @@ void spawn_unit(uint8_t owner, uint8_t type, uint8_t x, uint8_t y) {
             units[i].x = x;
             units[i].y = y;
             units[i].moves = 1;
+            units[i].dest_x = x;
+            units[i].dest_y = y;
             if (owner == 1) {
-                uint8_t bonus = (tech_unlocked >= 3) ? 1 : 0;
+                uint8_t bonus = (tech_unlocked >= 4) ? 1 : 0;
                 if (type == 1) units[i].max_hp = 2;
                 else if (type == 2) units[i].max_hp = 3 + bonus;
                 else units[i].max_hp = 2 + bonus;
             } else {
-                units[i].max_hp = hard_mode ? 3 : 2;
+                if (type == 1) units[i].max_hp = 2;
+                else units[i].max_hp = hard_mode ? 3 : 2;
             }
             units[i].hp = units[i].max_hp;
             break;
         }
     }
+}
+
+// Pick a good open land tile at least 4 tiles away from all existing cities
+uint8_t find_ai_city_site(uint8_t sx, uint8_t sy, uint8_t *out_x, uint8_t *out_y) {
+    uint8_t x, y, c, best_dist = 99, found = 0;
+    for (y = 1; y < MAP_H - 1; y++) {
+        for (x = 1; x < MAP_W - 1; x++) {
+            uint8_t t = world[y][x];
+            if (t != 1 && t != 2) continue; // Plains or Forest only
+            if (unit_at(x, y) != -1) continue;
+
+            uint8_t too_close = 0;
+            for (c = 0; c < MAX_CITIES; c++) {
+                if (cities[c].active) {
+                    uint8_t cd = iabs((int8_t)cities[c].x - (int8_t)x) +
+                                 iabs((int8_t)cities[c].y - (int8_t)y);
+                    if (cd < 4) { too_close = 1; break; }
+                }
+            }
+            if (too_close) continue;
+
+            uint8_t d = iabs((int8_t)sx - (int8_t)x) + iabs((int8_t)sy - (int8_t)y);
+            if (d < best_dist) {
+                best_dist = d;
+                *out_x = x;
+                *out_y = y;
+                found = 1;
+            }
+        }
+    }
+    return found;
 }
 
 void enter_map_mode(void) {
@@ -726,7 +796,9 @@ void start_new_game(void) {
     turn = 1;
     prod = 6;
     science = 4;
+    ai_prod = 4;
     tech_unlocked = 0;
+    tech_scroll = 0;
     game_over = 0;
     event_msg = 0;
     ui_mode = 0;
@@ -757,20 +829,26 @@ void check_ruins(uint8_t x, uint8_t y) {
 void end_turn(void) {
     uint8_t i, c;
     uint8_t ai_atk = hard_mode ? 3 : 2;
-    uint8_t ai_spawn_rate = hard_mode ? 3 : 4;
+    uint8_t masonry_bonus = (tech_unlocked >= 3) ? 2 : 0;
+    uint8_t lib_sci = (tech_unlocked >= 5) ? 6 : 4;
     turn++;
     event_msg = 0;
     play_sfx(2);
 
+    // Player City Yields
     for (i = 0; i < MAX_CITIES; i++) {
         if (cities[i].active && cities[i].owner == 1) {
             uint8_t mtn_bonus = count_adj_terrain(cities[i].x, cities[i].y, 3) * 3;
             uint8_t for_bonus = count_adj_terrain(cities[i].x, cities[i].y, 2) * 2;
-            uint8_t lib_bonus = cities[i].has_library ? 4 : 0;
-            prod += 4 + for_bonus;
+            uint8_t lib_bonus = cities[i].has_library ? lib_sci : 0;
+            prod += 4 + for_bonus + masonry_bonus;
             science += 4 + mtn_bonus + lib_bonus;
         }
     }
+
+    // AI Economy: AI cities generate Production to train Settlers & Warlords
+    uint8_t ai_city_count = count_cities(2);
+    ai_prod += ai_city_count * (hard_mode ? 4 : 3);
 
     for (i = 0; i < MAX_UNITS; i++) {
         if (!units[i].active) continue;
@@ -780,7 +858,45 @@ void end_turn(void) {
             if (world[units[i].y][units[i].x] == 5 && units[i].hp < units[i].max_hp) {
                 units[i].hp++;
             }
+        } else if (units[i].type == 1) {
+            // AI Settler Logic: Find valid site & found a new Enemy Citadel!
+            uint8_t gx = 0, gy = 0;
+            if (find_ai_city_site(units[i].x, units[i].y, &gx, &gy)) {
+                uint8_t nx = units[i].x;
+                uint8_t ny = units[i].y;
+                if (nx > gx) nx--;
+                else if (nx < gx) nx++;
+                else if (ny > gy) ny--;
+                else if (ny < gy) ny++;
+
+                if (world[ny][nx] != 4 && unit_at(nx, ny) == -1) {
+                    units[i].x = nx;
+                    units[i].y = ny;
+                }
+
+                // Check if current tile is valid to settle now
+                uint8_t t = world[units[i].y][units[i].x];
+                if (t == 1 || t == 2) {
+                    uint8_t too_close = 0;
+                    for (c = 0; c < MAX_CITIES; c++) {
+                        if (cities[c].active) {
+                            uint8_t cd = iabs((int8_t)cities[c].x - (int8_t)units[i].x) +
+                                         iabs((int8_t)cities[c].y - (int8_t)units[i].y);
+                            if (cd < 4) { too_close = 1; break; }
+                        }
+                    }
+                    if (!too_close && found_city(2, units[i].x, units[i].y)) {
+                        uint8_t cx = units[i].x;
+                        uint8_t cy = units[i].y;
+                        units[i].active = 0;
+                        draw_meta_tile(6, cx * 2, cy * 2);
+                        event_msg = 4;
+                        play_sfx(3);
+                    }
+                }
+            }
         } else {
+            // AI Warlord Logic: Hunt nearest player city or unit
             uint8_t tx = 2, ty = 3, best_d = 99;
             for (c = 0; c < MAX_CITIES; c++) {
                 if (cities[c].active && cities[c].owner == 1) {
@@ -804,9 +920,12 @@ void end_turn(void) {
             if (world[ny][nx] != 4) {
                 int8_t target = unit_at(nx, ny);
                 if (target != -1 && units[target].owner == 1) {
+                    uint8_t dmg = ai_atk;
+                    // Masonry gives +1 defense inside player cities
+                    if (world[ny][nx] == 5 && tech_unlocked >= 3 && dmg > 1) dmg--;
                     play_sfx(3);
-                    if (units[target].hp <= ai_atk) units[target].active = 0;
-                    else units[target].hp -= ai_atk;
+                    if (units[target].hp <= dmg) units[target].active = 0;
+                    else units[target].hp -= dmg;
                 } else if (target == -1) {
                     units[i].x = nx;
                     units[i].y = ny;
@@ -820,17 +939,33 @@ void end_turn(void) {
                         draw_meta_tile(6, nx * 2, ny * 2);
                         event_msg = 3;
                         play_sfx(3);
-                        if (count_player_cities() == 0) game_over = 2;
+                        if (count_cities(1) == 0) game_over = 2;
                     }
                 }
             }
         }
     }
 
-    if (turn % ai_spawn_rate == 0) {
+    // AI City Production: Spawns AI Settlers (when < 5 AI cities) or Warlords
+    uint8_t dummy_x, dummy_y;
+    uint8_t can_expand = (count_cities(2) < 5 && count_units(2, 1) == 0 &&
+                          find_ai_city_site(12, 7, &dummy_x, &dummy_y));
+
+    if (can_expand && ai_prod >= 12) {
         for (c = 0; c < MAX_CITIES; c++) {
             if (cities[c].active && cities[c].owner == 2 && world[cities[c].y][cities[c].x] == 6) {
                 if (unit_at(cities[c].x, cities[c].y) == -1) {
+                    ai_prod -= 12;
+                    spawn_unit(2, 1, cities[c].x, cities[c].y);
+                    break;
+                }
+            }
+        }
+    } else if (ai_prod >= 8) {
+        for (c = 0; c < MAX_CITIES; c++) {
+            if (cities[c].active && cities[c].owner == 2 && world[cities[c].y][cities[c].x] == 6) {
+                if (unit_at(cities[c].x, cities[c].y) == -1) {
+                    ai_prod -= 8;
                     spawn_unit(2, 2, cities[c].x, cities[c].y);
                     break;
                 }
@@ -929,6 +1064,7 @@ int main(void) {
                 if (pressed & KEY_SELECT) {
                     ui_mode = 1;
                     menu_idx = 0;
+                    tech_scroll = 0;
                     play_sfx(2);
                     update_sprites();
                     draw_tech_menu();
@@ -944,7 +1080,8 @@ int main(void) {
                         uint8_t dist_x = iabs((int8_t)cur_x - (int8_t)u->x);
                         uint8_t dist_y = iabs((int8_t)cur_y - (int8_t)u->y);
                         uint8_t max_dist = (dist_x > dist_y) ? dist_x : dist_y;
-                        uint8_t atk = (tech_unlocked >= 3) ? 3 : 2;
+                        uint8_t atk = (tech_unlocked >= 4) ? 3 : 2;
+                        if (u->type == 3 && tech_unlocked >= 5) atk++; // Mathematics archer bonus
 
                         if (u->type == 3 && max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == 2) {
                             if (units[target_u].hp <= atk) units[target_u].active = 0;
@@ -975,16 +1112,12 @@ int main(void) {
                                     check_ruins(cur_x, cur_y);
                                     if (world[cur_y][cur_x] == 6) {
                                         int8_t cap_c = city_at(cur_x, cur_y);
-                                        uint8_t ai_left = 0;
                                         if (cap_c != -1) cities[cap_c].owner = 1;
                                         world[cur_y][cur_x] = 5;
                                         draw_meta_tile(5, cur_x * 2, cur_y * 2);
                                         event_msg = 3;
                                         play_sfx(4);
-                                        for (i = 0; i < MAX_CITIES; i++) {
-                                            if (cities[i].active && cities[i].owner == 2) ai_left++;
-                                        }
-                                        if (ai_left == 0) game_over = 1;
+                                        if (count_cities(2) == 0) game_over = 1;
                                     }
                                 }
                             }
@@ -1030,25 +1163,39 @@ int main(void) {
                 }
             }
             else if (ui_mode == 1) {
-                if ((pressed & KEY_UP) && menu_idx > 0) { menu_idx--; play_sfx(1); }
-                if ((pressed & KEY_DOWN) && menu_idx < 3) { menu_idx++; play_sfx(1); }
+                if ((pressed & KEY_UP) && menu_idx > 0) {
+                    menu_idx--;
+                    if (menu_idx < tech_scroll) tech_scroll = menu_idx;
+                    play_sfx(1);
+                }
+                if ((pressed & KEY_DOWN) && menu_idx < NUM_TECHS - 1) {
+                    menu_idx++;
+                    if (menu_idx >= tech_scroll + 4) tech_scroll = menu_idx - 3;
+                    play_sfx(1);
+                }
                 if (pressed & KEY_A) {
-                    if (menu_idx == 0 && tech_unlocked == 0 && science >= 15) {
-                        science -= 15; tech_unlocked = 1; play_sfx(4);
-                    } else if (menu_idx == 1 && tech_unlocked == 1 && science >= 25) {
-                        science -= 25; tech_unlocked = 2; play_sfx(4);
-                    } else if (menu_idx == 2 && tech_unlocked == 2 && science >= 40) {
-                        science -= 40; tech_unlocked = 3; play_sfx(4);
-                        for (i = 0; i < MAX_UNITS; i++) {
-                            if (units[i].active && units[i].owner == 1 && units[i].type > 1) {
-                                units[i].max_hp++; units[i].hp++;
+                    if (menu_idx == tech_unlocked && science >= tech_costs[menu_idx]) {
+                        science -= tech_costs[menu_idx];
+                        tech_unlocked++;
+                        play_sfx(4);
+
+                        // Ironworking immediate unit HP boost
+                        if (tech_unlocked == 4) {
+                            for (i = 0; i < MAX_UNITS; i++) {
+                                if (units[i].active && units[i].owner == 1 && units[i].type > 1) {
+                                    units[i].max_hp++;
+                                    units[i].hp++;
+                                }
                             }
                         }
-                    } else if (menu_idx == 3 && tech_unlocked >= 3 && science >= 60) {
-                        science -= 60; game_over = 1; play_sfx(4);
+                        // Tech 6 triggers Science Victory!
+                        if (tech_unlocked == NUM_TECHS) {
+                            game_over = 3;
+                            ui_mode = 0;
+                        }
                     }
                 }
-                if (pressed & KEY_B) {
+                if (pressed & KEY_B || ui_mode == 0) {
                     ui_mode = 0;
                     play_sfx(1);
                     enter_map_mode();
