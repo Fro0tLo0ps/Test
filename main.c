@@ -6,7 +6,7 @@
 #define MAP_W 10
 #define MAP_H 8
 #define MAX_UNITS 12
-#define MAX_CITIES 5
+#define MAX_CITIES 6
 #define TILE_OFFSET 128
 
 // 32 Background Tiles stored at VRAM indices 128..159
@@ -113,7 +113,6 @@ uint16_t prod = 6, science = 4;
 
 uint8_t tech_unlocked = 0;
 uint8_t hard_mode = 0;
-// ui_mode: 0=Map, 1=Tech Menu, 2=City Menu, 3=Title Screen, 4=How To Play
 uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t game_over = 0;
@@ -136,6 +135,14 @@ int8_t city_at(uint8_t x, uint8_t y) {
         if (cities[i].active && cities[i].x == x && cities[i].y == y) return i;
     }
     return -1;
+}
+
+uint8_t count_player_cities(void) {
+    uint8_t i, count = 0;
+    for (i = 0; i < MAX_CITIES; i++) {
+        if (cities[i].active && cities[i].owner == 1) count++;
+    }
+    return count;
 }
 
 uint8_t count_adj_terrain(uint8_t cx, uint8_t cy, uint8_t terrain) {
@@ -222,7 +229,6 @@ void draw_title_screen(void) {
     gotoxy(1, 2); printf("*   POCKET CIV   *");
     gotoxy(1, 3); printf("==================");
 
-    // Draw decorative castle, ruins & mountains banner
     draw_meta_tile(3, 3, 5);
     draw_meta_tile(5, 7, 5);
     draw_meta_tile(7, 11, 5);
@@ -272,6 +278,8 @@ void draw_hud(void) {
         printf("RUINS! +10S +5P!    ");
     } else if (event_msg == 2) {
         printf("CITY FOUNDED!       ");
+    } else if (event_msg == 3) {
+        printf("OUTPOST CAPTURED!   ");
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
         if (u->type == 1) printf("SETTLER: A=Mv B=City");
@@ -402,10 +410,11 @@ void start_new_game(void) {
     event_msg = 0;
     ui_mode = 0;
 
-    spawn_unit(1, 1, 2, 2);
-    spawn_unit(1, 2, 2, 3);
+    // AI Capital placed first in slot 0, followed by player starting units
     found_city(2, 7, 5);
     spawn_unit(2, 2, 7, 4);
+    spawn_unit(1, 1, 2, 2);
+    spawn_unit(1, 2, 2, 3);
 
     draw_map();
     draw_hud();
@@ -423,12 +432,13 @@ void check_ruins(uint8_t x, uint8_t y) {
 }
 
 void end_turn(void) {
-    uint8_t i;
+    uint8_t i, c;
     uint8_t ai_atk = hard_mode ? 3 : 2;
     uint8_t ai_spawn_rate = hard_mode ? 3 : 4;
     turn++;
     event_msg = 0;
 
+    // Collect yields from player cities only
     for (i = 0; i < MAX_CITIES; i++) {
         if (cities[i].active && cities[i].owner == 1) {
             uint8_t mtn_bonus = count_adj_terrain(cities[i].x, cities[i].y, 3) * 3;
@@ -448,11 +458,22 @@ void end_turn(void) {
                 units[i].hp++;
             }
         } else {
-            uint8_t tx = cities[0].active ? cities[0].x : 2;
-            uint8_t ty = cities[0].active ? cities[0].y : 2;
+            // Find nearest active player city as AI target
+            uint8_t tx = 2, ty = 2, best_d = 99;
+            for (c = 0; c < MAX_CITIES; c++) {
+                if (cities[c].active && cities[c].owner == 1) {
+                    uint8_t d = iabs((int8_t)cities[c].x - (int8_t)units[i].x) +
+                                iabs((int8_t)cities[c].y - (int8_t)units[i].y);
+                    if (d < best_d) {
+                        best_d = d;
+                        tx = cities[c].x;
+                        ty = cities[c].y;
+                    }
+                }
+            }
+
             uint8_t nx = units[i].x;
             uint8_t ny = units[i].y;
-
             if (nx > tx) nx--;
             else if (nx < tx) nx++;
             else if (ny > ty) ny--;
@@ -466,14 +487,31 @@ void end_turn(void) {
                 } else if (target == -1) {
                     units[i].x = nx;
                     units[i].y = ny;
-                    if (world[ny][nx] == 5) game_over = 2;
+                    if (world[ny][nx] == 5) {
+                        int8_t cap_c = city_at(nx, ny);
+                        if (cap_c != -1) {
+                            cities[cap_c].owner = 2;
+                            cities[cap_c].has_library = 0;
+                        }
+                        world[ny][nx] = 6;
+                        event_msg = 3;
+                        if (count_player_cities() == 0) game_over = 2;
+                    }
                 }
             }
         }
     }
 
-    if (turn % ai_spawn_rate == 0 && cities[1].active && unit_at(cities[1].x, cities[1].y) == -1) {
-        spawn_unit(2, 2, cities[1].x, cities[1].y);
+    // Spawn AI reinforcements ONLY at an active AI-owned city
+    if (turn % ai_spawn_rate == 0) {
+        for (c = 0; c < MAX_CITIES; c++) {
+            if (cities[c].active && cities[c].owner == 2 && world[cities[c].y][cities[c].x] == 6) {
+                if (unit_at(cities[c].x, cities[c].y) == -1) {
+                    spawn_unit(2, 2, cities[c].x, cities[c].y);
+                    break;
+                }
+            }
+        }
     }
 
     selected_unit = -1;
@@ -506,7 +544,6 @@ void main(void) {
 
         if (pressed) {
             if (ui_mode == 3) {
-                // TITLE SCREEN & MAIN MENU
                 if ((pressed & J_UP) && menu_idx > 0) {
                     menu_idx--;
                     draw_title_screen();
@@ -526,14 +563,12 @@ void main(void) {
                 }
             }
             else if (ui_mode == 4) {
-                // HOW TO PLAY SCREEN
                 if (pressed & (J_B | J_A | J_START)) {
                     ui_mode = 3;
                     draw_title_screen();
                 }
             }
             else if (game_over) {
-                // RETURN TO TITLE SCREEN AFTER WIN/LOSS
                 if (pressed & (J_START | J_A)) {
                     ui_mode = 3;
                     menu_idx = 0;
