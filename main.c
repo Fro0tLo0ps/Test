@@ -91,7 +91,7 @@ typedef struct {
     uint8_t active, owner, x, y, has_library;
 } City;
 
-uint8_t world[MAP_H][MAP_W] = {
+const uint8_t base_world[MAP_H][MAP_W] = {
     {4,4,1,7,2,2,3,3,4,4},
     {4,1,1,2,1,1,2,3,1,4},
     {1,1,2,1,1,4,1,1,1,1},
@@ -102,6 +102,7 @@ uint8_t world[MAP_H][MAP_W] = {
     {4,4,3,3,2,1,1,1,4,4}
 };
 
+uint8_t world[MAP_H][MAP_W];
 Unit units[MAX_UNITS];
 City cities[MAX_CITIES];
 
@@ -111,7 +112,9 @@ uint16_t turn = 1;
 uint16_t prod = 6, science = 4;
 
 uint8_t tech_unlocked = 0;
-uint8_t ui_mode = 0;
+uint8_t hard_mode = 0;
+// ui_mode: 0=Map, 1=Tech Menu, 2=City Menu, 3=Title Screen, 4=How To Play
+uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t game_over = 0;
 uint8_t anim_timer = 0;
@@ -187,18 +190,20 @@ void update_sprites(void) {
     }
 }
 
+void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
+    uint8_t base = TILE_OFFSET + (tile_id * 4);
+    uint8_t t0 = base, t1 = base + 1, t2 = base + 2, t3 = base + 3;
+    set_bkg_tiles(sx,     sy,     1, 1, &t0);
+    set_bkg_tiles(sx + 1, sy,     1, 1, &t1);
+    set_bkg_tiles(sx,     sy + 1, 1, 1, &t2);
+    set_bkg_tiles(sx + 1, sy + 1, 1, 1, &t3);
+}
+
 void draw_map(void) {
     uint8_t x, y;
     for (y = 0; y < MAP_H; y++) {
         for (x = 0; x < MAP_W; x++) {
-            uint8_t base = TILE_OFFSET + (world[y][x] * 4);
-            uint8_t t0 = base, t1 = base + 1, t2 = base + 2, t3 = base + 3;
-            uint8_t sx = x * 2;
-            uint8_t sy = y * 2 + 2;
-            set_bkg_tiles(sx,     sy,     1, 1, &t0);
-            set_bkg_tiles(sx + 1, sy,     1, 1, &t1);
-            set_bkg_tiles(sx,     sy + 1, 1, 1, &t2);
-            set_bkg_tiles(sx + 1, sy + 1, 1, 1, &t3);
+            draw_meta_tile(world[y][x], x * 2, y * 2 + 2);
         }
     }
 }
@@ -211,15 +216,58 @@ void clear_screen(void) {
     }
 }
 
+void draw_title_screen(void) {
+    clear_screen();
+    gotoxy(1, 1); printf("==================");
+    gotoxy(1, 2); printf("*   POCKET CIV   *");
+    gotoxy(1, 3); printf("==================");
+
+    // Draw decorative castle, ruins & mountains banner
+    draw_meta_tile(3, 3, 5);
+    draw_meta_tile(5, 7, 5);
+    draw_meta_tile(7, 11, 5);
+    draw_meta_tile(6, 15, 5);
+
+    gotoxy(3, 9);
+    printf("%c START GAME", (menu_idx == 0) ? '>' : ' ');
+
+    gotoxy(3, 11);
+    printf("%c MODE: %s", (menu_idx == 1) ? '>' : ' ', hard_mode ? "HARD  " : "NORMAL");
+
+    gotoxy(3, 13);
+    printf("%c HOW TO PLAY", (menu_idx == 2) ? '>' : ' ');
+
+    gotoxy(1, 16);
+    printf("PRESS START OR A");
+}
+
+void draw_help_screen(void) {
+    clear_screen();
+    gotoxy(0, 1); printf("=== HOW TO PLAY ===");
+    gotoxy(0, 3); printf("A: Select / Move");
+    gotoxy(0, 4); printf("B on Settler: City");
+    gotoxy(0, 5); printf("B on City: Build");
+    gotoxy(0, 6); printf("SEL: Tech Tree");
+    gotoxy(0, 7); printf("START: End Turn");
+
+    gotoxy(0, 9);  printf("-TIPS-");
+    gotoxy(0, 10); printf("Ruins give +10 Sci!");
+    gotoxy(0, 11); printf("Cities by Mtn: +3S");
+    gotoxy(0, 12); printf("Capture AI Citadel");
+    gotoxy(0, 13); printf("or reach Tech 3!");
+
+    gotoxy(0, 16); printf("B: Back to Title");
+}
+
 void draw_hud(void) {
     int8_t hover_u = unit_at(cur_x, cur_y);
     gotoxy(0, 0);
     printf("T:%u P:%u S:%u T%u/3   ", turn, prod, science, tech_unlocked);
     gotoxy(0, 1);
     if (game_over == 1) {
-        printf("VICTORY! EMPIRE WON ");
+        printf("VICTORY! PRESS START");
     } else if (game_over == 2) {
-        printf("DEFEAT! CAPITAL LOST");
+        printf("DEFEAT!  PRESS START");
     } else if (event_msg == 1) {
         printf("RUINS! +10S +5P!    ");
     } else if (event_msg == 2) {
@@ -319,14 +367,49 @@ void spawn_unit(uint8_t owner, uint8_t type, uint8_t x, uint8_t y) {
             units[i].x = x;
             units[i].y = y;
             units[i].moves = 1;
-            uint8_t bonus = (owner == 1 && tech_unlocked >= 3) ? 1 : 0;
-            if (type == 1) units[i].max_hp = 2;
-            else if (type == 2) units[i].max_hp = 3 + bonus;
-            else units[i].max_hp = 2 + bonus;
+            if (owner == 1) {
+                uint8_t bonus = (tech_unlocked >= 3) ? 1 : 0;
+                if (type == 1) units[i].max_hp = 2;
+                else if (type == 2) units[i].max_hp = 3 + bonus;
+                else units[i].max_hp = 2 + bonus;
+            } else {
+                units[i].max_hp = hard_mode ? 3 : 2;
+            }
             units[i].hp = units[i].max_hp;
             break;
         }
     }
+}
+
+void start_new_game(void) {
+    uint8_t x, y, i;
+    for (y = 0; y < MAP_H; y++) {
+        for (x = 0; x < MAP_W; x++) {
+            world[y][x] = base_world[y][x];
+        }
+    }
+    for (i = 0; i < MAX_UNITS; i++) units[i].active = 0;
+    for (i = 0; i < MAX_CITIES; i++) cities[i].active = 0;
+
+    cur_x = 2;
+    cur_y = 2;
+    selected_unit = -1;
+    turn = 1;
+    prod = 6;
+    science = 4;
+    tech_unlocked = 0;
+    game_over = 0;
+    event_msg = 0;
+    ui_mode = 0;
+
+    spawn_unit(1, 1, 2, 2);
+    spawn_unit(1, 2, 2, 3);
+    found_city(2, 7, 5);
+    spawn_unit(2, 2, 7, 4);
+
+    draw_map();
+    draw_hud();
+    update_sprites();
 }
 
 void check_ruins(uint8_t x, uint8_t y) {
@@ -341,6 +424,8 @@ void check_ruins(uint8_t x, uint8_t y) {
 
 void end_turn(void) {
     uint8_t i;
+    uint8_t ai_atk = hard_mode ? 3 : 2;
+    uint8_t ai_spawn_rate = hard_mode ? 3 : 4;
     turn++;
     event_msg = 0;
 
@@ -376,8 +461,8 @@ void end_turn(void) {
             if (world[ny][nx] != 4) {
                 int8_t target = unit_at(nx, ny);
                 if (target != -1 && units[target].owner == 1) {
-                    if (units[target].hp <= 2) units[target].active = 0;
-                    else units[target].hp -= 2;
+                    if (units[target].hp <= ai_atk) units[target].active = 0;
+                    else units[target].hp -= ai_atk;
                 } else if (target == -1) {
                     units[i].x = nx;
                     units[i].y = ny;
@@ -387,7 +472,7 @@ void end_turn(void) {
         }
     }
 
-    if (turn % 4 == 0 && cities[1].active && unit_at(cities[1].x, cities[1].y) == -1) {
+    if (turn % ai_spawn_rate == 0 && cities[1].active && unit_at(cities[1].x, cities[1].y) == -1) {
         spawn_unit(2, 2, cities[1].x, cities[1].y);
     }
 
@@ -405,17 +490,13 @@ void main(void) {
     set_bkg_data(TILE_OFFSET, 32, bg_tiles);
     set_sprite_data(0, 10, spr_tiles);
 
-    spawn_unit(1, 1, 2, 2);
-    spawn_unit(1, 2, 2, 3);
-    found_city(2, 7, 5);
-    spawn_unit(2, 2, 7, 4);
-
     SHOW_BKG;
     SHOW_SPRITES;
 
-    draw_map();
-    draw_hud();
-    update_sprites();
+    ui_mode = 3;
+    menu_idx = 0;
+    hide_all_sprites();
+    draw_title_screen();
 
     while (1) {
         uint8_t keys = joypad();
@@ -423,9 +504,45 @@ void main(void) {
         prev_keys = keys;
         anim_timer++;
 
-        if (pressed && !game_over) {
-            event_msg = 0;
-            if (ui_mode == 0) {
+        if (pressed) {
+            if (ui_mode == 3) {
+                // TITLE SCREEN & MAIN MENU
+                if ((pressed & J_UP) && menu_idx > 0) {
+                    menu_idx--;
+                    draw_title_screen();
+                } else if ((pressed & J_DOWN) && menu_idx < 2) {
+                    menu_idx++;
+                    draw_title_screen();
+                } else if (pressed & (J_A | J_START)) {
+                    if (menu_idx == 0) {
+                        start_new_game();
+                    } else if (menu_idx == 1) {
+                        hard_mode = !hard_mode;
+                        draw_title_screen();
+                    } else if (menu_idx == 2) {
+                        ui_mode = 4;
+                        draw_help_screen();
+                    }
+                }
+            }
+            else if (ui_mode == 4) {
+                // HOW TO PLAY SCREEN
+                if (pressed & (J_B | J_A | J_START)) {
+                    ui_mode = 3;
+                    draw_title_screen();
+                }
+            }
+            else if (game_over) {
+                // RETURN TO TITLE SCREEN AFTER WIN/LOSS
+                if (pressed & (J_START | J_A)) {
+                    ui_mode = 3;
+                    menu_idx = 0;
+                    hide_all_sprites();
+                    draw_title_screen();
+                }
+            }
+            else if (ui_mode == 0) {
+                event_msg = 0;
                 if ((pressed & J_LEFT) && cur_x > 0) cur_x--;
                 if ((pressed & J_RIGHT) && cur_x < MAP_W - 1) cur_x++;
                 if ((pressed & J_UP) && cur_y > 0) cur_y--;
