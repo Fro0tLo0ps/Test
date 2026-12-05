@@ -4,40 +4,41 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define MAP_W 10
-#define MAP_H 8
-#define MAX_UNITS 12
-#define MAX_CITIES 6
+#define MAP_W 16
+#define MAP_H 16
+#define VIEW_W 10
+#define VIEW_H 8
+#define MAX_UNITS 16
+#define MAX_CITIES 8
 #define TILE_OFFSET 128
 
 // Game Boy Color Palettes (4 RGB555 colors per palette)
 const palette_color_t bg_palettes[] = {
-    // Palette 0: Text / HUD / Plains (Cream, Light Green, Grass Green, Dark Olive)
+    // Palette 0: Text / HUD / Plains
     RGB_WHITE, RGB(22, 30, 18), RGB(10, 22, 10), RGB(3, 8, 4),
-    // Palette 1: Forest (Light Leaf, Emerald, Deep Pine, Dark Bark)
+    // Palette 1: Forest
     RGB(22, 30, 18), RGB(8, 24, 10), RGB(2, 14, 5), RGB(2, 6, 3),
-    // Palette 2: Mountain (Snow White, Light Slate, Rock Gray, Shadow Stone)
+    // Palette 2: Mountain
     RGB_WHITE, RGB(22, 23, 25), RGB(12, 13, 15), RGB(4, 5, 7),
-    // Palette 3: Water (Whitecap, Sky Aqua, Ocean Blue, Deep Navy)
+    // Palette 3: Water
     RGB_WHITE, RGB(12, 26, 31), RGB(3, 12, 26), RGB(1, 4, 14),
-    // Palette 4: Player City (White, Royal Blue, Gold Trim, Dark Navy)
+    // Palette 4: Player City
     RGB_WHITE, RGB(6, 14, 30), RGB(28, 22, 4), RGB(2, 5, 14),
-    // Palette 5: AI Citadel (White, Crimson Red, Dark Ember, Charcoal)
+    // Palette 5: AI Citadel
     RGB_WHITE, RGB(28, 5, 5), RGB(16, 2, 2), RGB(4, 2, 3),
-    // Palette 6: Ancient Ruins (Cream, Sand Gold, Bronze, Dark Earth)
+    // Palette 6: Ancient Ruins
     RGB(22, 30, 18), RGB(30, 25, 10), RGB(20, 14, 4), RGB(8, 5, 2)
 };
 
 const palette_color_t spr_palettes[] = {
-    // Sprite Palette 0: Cursor (Transparent, Bright Gold, Amber, Black)
+    // Sprite Palette 0: Cursor (Gold)
     RGB_WHITE, RGB(31, 28, 4), RGB(26, 16, 0), RGB_BLACK,
-    // Sprite Palette 1: Player Units (Transparent, Sky Blue, Royal Blue, Navy Outline)
+    // Sprite Palette 1: Player Units (Royal Blue)
     RGB_WHITE, RGB(14, 24, 31), RGB(4, 10, 28), RGB(1, 3, 10),
-    // Sprite Palette 2: AI Units (Transparent, Bright Red, Dark Crimson, Black Outline)
+    // Sprite Palette 2: AI Units (Crimson Red)
     RGB_WHITE, RGB(31, 10, 8), RGB(20, 2, 2), RGB(4, 0, 0)
 };
 
-// Map each terrain/city type (0..7) to its Background Palette index (0..6)
 const uint8_t terrain_pal[] = { 0, 0, 1, 2, 3, 4, 5, 6 };
 
 // 32 Background Tiles stored at VRAM indices 128..159
@@ -122,22 +123,32 @@ typedef struct {
     uint8_t active, owner, x, y, has_library;
 } City;
 
+// 16x16 World Map: West Continent, Central Island Chain, East AI Empire
 const uint8_t base_world[MAP_H][MAP_W] = {
-    {4,4,1,7,2,2,3,3,4,4},
-    {4,1,1,2,1,1,2,3,1,4},
-    {1,1,2,1,1,4,1,1,1,1},
-    {1,2,1,1,4,4,1,2,1,3},
-    {3,1,2,1,1,1,1,1,2,1},
-    {1,7,1,1,4,1,2,1,1,1},
-    {4,1,3,2,1,1,1,2,1,4},
-    {4,4,3,3,2,1,1,1,4,4}
+    {4,4,4,1,7,2,3,4,4,3,3,2,1,7,4,4},
+    {4,4,1,1,2,3,3,4,1,1,2,2,1,1,1,4},
+    {4,1,1,2,1,1,4,4,1,7,1,4,4,1,2,1},
+    {1,1,2,1,1,1,4,1,1,2,1,4,1,1,1,1},
+    {1,2,1,1,2,1,1,1,2,1,1,1,1,2,3,1},
+    {3,1,1,1,1,4,4,1,1,1,4,4,1,1,3,3},
+    {3,3,2,1,4,4,4,4,2,1,4,4,1,2,1,1},
+    {4,1,1,1,4,4,1,7,1,4,4,1,1,1,2,1},
+    {4,1,2,2,1,4,1,2,1,4,1,1,2,1,1,4},
+    {1,1,3,3,1,1,1,1,1,1,1,2,3,1,1,4},
+    {1,2,3,1,1,2,4,4,2,1,4,4,3,2,1,1},
+    {1,1,1,1,2,1,4,4,1,1,4,4,1,1,1,1},
+    {4,1,7,1,1,1,4,1,1,2,1,1,1,2,1,4},
+    {4,4,1,2,1,4,4,1,2,3,1,4,1,1,1,4},
+    {4,4,4,1,1,4,4,4,3,3,4,4,4,1,4,4},
+    {4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4}
 };
 
 uint8_t world[MAP_H][MAP_W];
 Unit units[MAX_UNITS];
 City cities[MAX_CITIES];
 
-uint8_t cur_x = 2, cur_y = 2;
+uint8_t cur_x = 2, cur_y = 3;
+uint8_t cam_x = 0, cam_y = 0;
 int8_t selected_unit = -1;
 uint16_t turn = 1;
 uint16_t prod = 6, science = 4;
@@ -193,7 +204,24 @@ uint8_t count_adj_terrain(uint8_t cx, uint8_t cy, uint8_t terrain) {
 
 void hide_all_sprites(void) {
     uint8_t i;
-    for (i = 0; i < 20; i++) move_sprite(i, 0, 0);
+    for (i = 0; i < 24; i++) move_sprite(i, 0, 0);
+}
+
+void update_camera(void) {
+    if (cur_x < 4) cam_x = 0;
+    else if (cur_x > MAP_W - 6) cam_x = MAP_W - VIEW_W;
+    else cam_x = cur_x - 4;
+
+    if (cur_y < 3) cam_y = 0;
+    else if (cur_y > MAP_H - 5) cam_y = MAP_H - VIEW_H;
+    else cam_y = cur_y - 3;
+
+    if (ui_mode == 0) {
+        // Scroll background so (cam_x, cam_y) appears just below the 16px Window HUD
+        move_bkg(cam_x * 16, (uint8_t)(cam_y * 16 - 16));
+    } else {
+        move_bkg(0, 0);
+    }
 }
 
 void update_sprites(void) {
@@ -203,26 +231,34 @@ void update_sprites(void) {
         return;
     }
 
+    // Cursor position relative to camera viewport
     if ((anim_timer & 16) == 0) {
+        uint8_t sx = (cur_x - cam_x) * 16 + 8;
+        uint8_t sy = (cur_y - cam_y) * 16 + 32;
         set_sprite_tile(0, 0);
-        set_sprite_prop(0, 0); // Palette 0 (Gold)
-        move_sprite(0, cur_x * 16 + 8, cur_y * 16 + 32);
+        set_sprite_prop(0, 0);
+        move_sprite(0, sx, sy);
 
         set_sprite_tile(1, 0);
-        set_sprite_prop(1, S_FLIPX); // Palette 0 (Gold)
-        move_sprite(1, cur_x * 16 + 16, cur_y * 16 + 32);
+        set_sprite_prop(1, S_FLIPX);
+        move_sprite(1, sx + 8, sy);
     } else {
         move_sprite(0, 0, 0);
         move_sprite(1, 0, 0);
     }
 
+    // Only show units inside the active 10x8 viewport
     for (i = 0; i < MAX_UNITS; i++) {
-        if (units[i].active) {
+        if (units[i].active &&
+            units[i].x >= cam_x && units[i].x < cam_x + VIEW_W &&
+            units[i].y >= cam_y && units[i].y < cam_y + VIEW_H) {
             uint8_t tile = (units[i].owner == 1) ? (units[i].type * 2) : 8;
-            uint8_t pal = (units[i].owner == 1) ? 1 : 2; // Blue for P1, Red for AI
+            uint8_t pal = (units[i].owner == 1) ? 1 : 2;
+            uint8_t ux = (units[i].x - cam_x) * 16 + 12;
+            uint8_t uy = (units[i].y - cam_y) * 16 + 32;
             set_sprite_tile(i + 2, tile);
             set_sprite_prop(i + 2, pal);
-            move_sprite(i + 2, units[i].x * 16 + 12, units[i].y * 16 + 32);
+            move_sprite(i + 2, ux, uy);
         } else {
             move_sprite(i + 2, 0, 0);
         }
@@ -254,7 +290,7 @@ void draw_map(void) {
     uint8_t x, y;
     for (y = 0; y < MAP_H; y++) {
         for (x = 0; x < MAP_W; x++) {
-            draw_meta_tile(world[y][x], x * 2, y * 2 + 2);
+            draw_meta_tile(world[y][x], x * 2, y * 2);
         }
     }
 }
@@ -262,10 +298,12 @@ void draw_map(void) {
 void clear_screen(void) {
     uint8_t y, x;
     uint8_t zero = 0;
+    HIDE_WIN;
+    move_bkg(0, 0);
     if (_cpu == CGB_TYPE) {
         VBK_REG = 1;
-        for (y = 0; y < 18; y++) {
-            for (x = 0; x < 20; x++) {
+        for (y = 0; y < 32; y++) {
+            for (x = 0; x < 32; x++) {
                 set_bkg_tiles(x, y, 1, 1, &zero);
             }
         }
@@ -298,7 +336,7 @@ void draw_title_screen(void) {
     printf("%c HOW TO PLAY", (menu_idx == 2) ? '>' : ' ');
 
     gotoxy(1, 16);
-    printf("PRESS START OR A");
+    printf("16x16 GBC EDITION");
 }
 
 void draw_help_screen(void) {
@@ -311,8 +349,8 @@ void draw_help_screen(void) {
     gotoxy(0, 7); printf("START: End Turn");
 
     gotoxy(0, 9);  printf("-TIPS-");
-    gotoxy(0, 10); printf("Ruins give +10 Sci!");
-    gotoxy(0, 11); printf("Cities by Mtn: +3S");
+    gotoxy(0, 10); printf("16x16 World Scrolls");
+    gotoxy(0, 11); printf("Sailing crosses Sea");
     gotoxy(0, 12); printf("Capture AI Citadel");
     gotoxy(0, 13); printf("or reach Tech 3!");
 
@@ -321,34 +359,47 @@ void draw_help_screen(void) {
 
 void draw_hud(void) {
     int8_t hover_u = unit_at(cur_x, cur_y);
-    gotoxy(0, 0);
-    printf("T:%u P:%u S:%u T%u/3   ", turn, prod, science, tech_unlocked);
-    gotoxy(0, 1);
+    char line0[21];
+    char line1[21];
+    uint8_t i;
+
+    SHOW_WIN;
+    move_win(7, 0);
+
+    sprintf(line0, "T%u P%u S%u (%u,%u)     ", turn, prod, science, cur_x, cur_y);
+
     if (game_over == 1) {
-        printf("VICTORY! PRESS START");
+        sprintf(line1, "VICTORY! PRESS START");
     } else if (game_over == 2) {
-        printf("DEFEAT!  PRESS START");
+        sprintf(line1, "DEFEAT!  PRESS START");
     } else if (event_msg == 1) {
-        printf("RUINS! +10S +5P!    ");
+        sprintf(line1, "RUINS! +10S +5P!    ");
     } else if (event_msg == 2) {
-        printf("CITY FOUNDED!       ");
+        sprintf(line1, "CITY FOUNDED!       ");
     } else if (event_msg == 3) {
-        printf("OUTPOST CAPTURED!   ");
+        sprintf(line1, "OUTPOST CAPTURED!   ");
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
-        if (u->type == 1) printf("SETTLER: A=Mv B=City");
-        else if (u->type == 2) printf("WARRIOR: A=Mv/At B=X");
-        else printf("ARCHER: Rng2 A=At   ");
+        if (u->type == 1) sprintf(line1, "SETTLER: A=Mv B=City");
+        else if (u->type == 2) sprintf(line1, "WARRIOR: A=Mv/At B=X");
+        else sprintf(line1, "ARCHER: Rng2 A=At   ");
     } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == 1) {
-        printf("SETTLER: A=Sel B=Cty");
+        sprintf(line1, "SETTLER: A=Sel B=Cty");
     } else if (world[cur_y][cur_x] == 5) {
-        printf("CITY: B=Build SEL=Tc");
+        sprintf(line1, "CITY: B=Build SEL=Tc");
     } else if (world[cur_y][cur_x] == 7) {
-        printf("RUINS: Move for +10S");
+        sprintf(line1, "RUINS: Move for +10S");
     } else if (world[cur_y][cur_x] == 3) {
-        printf("MTN: +3 Sci if next ");
+        sprintf(line1, "MTN: +3 Sci if next ");
     } else {
-        printf("A:Sel SEL:Tech ST:En");
+        sprintf(line1, "A:Sel SEL:Tech ST:En");
+    }
+
+    for (i = 0; i < 20; i++) {
+        uint8_t c0 = (uint8_t)line0[i];
+        uint8_t c1 = (uint8_t)line1[i];
+        set_win_tiles(i, 0, 1, 1, &c0);
+        set_win_tiles(i, 1, 1, 1, &c1);
     }
 }
 
@@ -454,7 +505,7 @@ void start_new_game(void) {
     for (i = 0; i < MAX_CITIES; i++) cities[i].active = 0;
 
     cur_x = 2;
-    cur_y = 2;
+    cur_y = 3;
     selected_unit = -1;
     turn = 1;
     prod = 6;
@@ -464,11 +515,17 @@ void start_new_game(void) {
     event_msg = 0;
     ui_mode = 0;
 
-    found_city(2, 7, 5);
-    spawn_unit(2, 2, 7, 4);
-    spawn_unit(1, 1, 2, 2);
-    spawn_unit(1, 2, 2, 3);
+    // Eastern AI Empire (Capital + Western Outpost)
+    found_city(2, 13, 11);
+    found_city(2, 12, 3);
+    spawn_unit(2, 2, 12, 10);
+    spawn_unit(2, 2, 11, 3);
 
+    // Player Starting Units on Western Continent
+    spawn_unit(1, 1, 2, 3);
+    spawn_unit(1, 2, 3, 3);
+
+    update_camera();
     draw_map();
     draw_hud();
     update_sprites();
@@ -480,7 +537,7 @@ void check_ruins(uint8_t x, uint8_t y) {
         science += 10;
         prod += 5;
         event_msg = 1;
-        draw_map();
+        draw_meta_tile(1, x * 2, y * 2);
     }
 }
 
@@ -510,7 +567,7 @@ void end_turn(void) {
                 units[i].hp++;
             }
         } else {
-            uint8_t tx = 2, ty = 2, best_d = 99;
+            uint8_t tx = 2, ty = 3, best_d = 99;
             for (c = 0; c < MAX_CITIES; c++) {
                 if (cities[c].active && cities[c].owner == 1) {
                     uint8_t d = iabs((int8_t)cities[c].x - (int8_t)units[i].x) +
@@ -545,6 +602,7 @@ void end_turn(void) {
                             cities[cap_c].has_library = 0;
                         }
                         world[ny][nx] = 6;
+                        draw_meta_tile(6, nx * 2, ny * 2);
                         event_msg = 3;
                         if (count_player_cities() == 0) game_over = 2;
                     }
@@ -565,7 +623,6 @@ void end_turn(void) {
     }
 
     selected_unit = -1;
-    draw_map();
     draw_hud();
     update_sprites();
 }
@@ -638,6 +695,8 @@ void main(void) {
                 if ((pressed & J_UP) && cur_y > 0) cur_y--;
                 if ((pressed & J_DOWN) && cur_y < MAP_H - 1) cur_y++;
 
+                update_camera();
+
                 if (pressed & J_SELECT) {
                     ui_mode = 1;
                     menu_idx = 0;
@@ -680,7 +739,18 @@ void main(void) {
                                     u->y = cur_y;
                                     u->moves = 0;
                                     check_ruins(cur_x, cur_y);
-                                    if (world[cur_y][cur_x] == 6) game_over = 1;
+                                    if (world[cur_y][cur_x] == 6) {
+                                        int8_t cap_c = city_at(cur_x, cur_y);
+                                        uint8_t ai_left = 0;
+                                        if (cap_c != -1) cities[cap_c].owner = 1;
+                                        world[cur_y][cur_x] = 5;
+                                        draw_meta_tile(5, cur_x * 2, cur_y * 2);
+                                        event_msg = 3;
+                                        for (i = 0; i < MAX_CITIES; i++) {
+                                            if (cities[i].active && cities[i].owner == 2) ai_left++;
+                                        }
+                                        if (ai_left == 0) game_over = 1;
+                                    }
                                 }
                             }
                         }
@@ -699,10 +769,12 @@ void main(void) {
 
                     if (settler_idx != -1) {
                         if (found_city(1, units[settler_idx].x, units[settler_idx].y)) {
+                            uint8_t cx = units[settler_idx].x;
+                            uint8_t cy = units[settler_idx].y;
                             units[settler_idx].active = 0;
                             selected_unit = -1;
                             event_msg = 2;
-                            draw_map();
+                            draw_meta_tile(5, cx * 2, cy * 2);
                         }
                         draw_hud();
                     } else if (world[cur_y][cur_x] == 5) {
@@ -742,6 +814,7 @@ void main(void) {
                 }
                 if (pressed & J_B) {
                     ui_mode = 0;
+                    update_camera();
                     draw_map();
                     draw_hud();
                 } else {
@@ -769,6 +842,7 @@ void main(void) {
                 }
                 if (pressed & J_B || ui_mode == 0) {
                     ui_mode = 0;
+                    update_camera();
                     draw_map();
                     draw_hud();
                 } else {
