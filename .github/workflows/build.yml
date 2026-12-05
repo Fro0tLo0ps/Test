@@ -16,6 +16,10 @@ jobs:
 
       - name: Compile Pocket Civ GBA
         run: |
+          export DEVKITPRO=/opt/devkitpro
+          export DEVKITARM=$DEVKITPRO/devkitARM
+          export PATH=$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH
+
           arm-none-eabi-gcc -mthumb -mthumb-interwork -O2 -Wall \
             -I$DEVKITPRO/libgba/include \
             -L$DEVKITPRO/libgba/lib \
