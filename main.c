@@ -155,6 +155,7 @@ uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t game_over = 0;
 uint8_t anim_timer = 0;
+uint8_t move_repeat = 0;
 uint8_t event_msg = 0;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
@@ -222,29 +223,32 @@ void hide_all_sprites(void) {
 
 void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
     uint8_t base = TILE_OFFSET + (tile_id * 4);
-    uint8_t tiles[4];
-    tiles[0] = base;
-    tiles[1] = base + 1;
-    tiles[2] = base + 2;
-    tiles[3] = base + 3;
-    set_bkg_tiles(sx, sy, 2, 2, tiles);
+    uint8_t t0 = base, t1 = base + 1, t2 = base + 2, t3 = base + 3;
+    set_bkg_tiles(sx,     sy,     1, 1, &t0);
+    set_bkg_tiles(sx + 1, sy,     1, 1, &t1);
+    set_bkg_tiles(sx,     sy + 1, 1, 1, &t2);
+    set_bkg_tiles(sx + 1, sy + 1, 1, 1, &t3);
 
     if (_cpu == CGB_TYPE) {
         uint8_t pal = terrain_pal[tile_id];
-        uint8_t pals[4] = { pal, pal, pal, pal };
         VBK_REG = 1;
-        set_bkg_tiles(sx, sy, 2, 2, pals);
+        set_bkg_tiles(sx,     sy,     1, 1, &pal);
+        set_bkg_tiles(sx + 1, sy,     1, 1, &pal);
+        set_bkg_tiles(sx,     sy + 1, 1, 1, &pal);
+        set_bkg_tiles(sx + 1, sy + 1, 1, 1, &pal);
         VBK_REG = 0;
     }
 }
 
 void draw_map(void) {
     uint8_t x, y;
+    DISPLAY_OFF;
     for (y = 0; y < MAP_H; y++) {
         for (x = 0; x < MAP_W; x++) {
             draw_meta_tile(world[y][x], x * 2, y * 2);
         }
     }
+    DISPLAY_ON;
 }
 
 void update_camera(void) {
@@ -260,7 +264,6 @@ void update_camera(void) {
     else cam_y = cur_y - 4;
 
     if (ui_mode == 0) {
-        // Restore the map row that previously held the 1-tile-tall HUD banner
         if (old_cam_x != cam_x || old_cam_y != cam_y) {
             uint8_t x;
             for (x = 0; x < MAP_W; x++) {
@@ -333,6 +336,7 @@ void clear_screen(void) {
 }
 
 void draw_title_screen(void) {
+    DISPLAY_OFF;
     clear_screen();
     print_at(1, 1, "==================");
     print_at(1, 2, "*   POCKET CIV   *");
@@ -349,9 +353,11 @@ void draw_title_screen(void) {
     print_at(3, 13, (menu_idx == 2) ? "> HOW TO PLAY" : "  HOW TO PLAY");
 
     print_at(1, 16, "16X16 GBC EDITION");
+    DISPLAY_ON;
 }
 
 void draw_help_screen(void) {
+    DISPLAY_OFF;
     clear_screen();
     print_at(0, 1,  "=== HOW TO PLAY ===");
     print_at(0, 3,  "A: SELECT / MOVE");
@@ -367,6 +373,7 @@ void draw_help_screen(void) {
     print_at(0, 13, "OR REACH TECH 3!");
 
     print_at(0, 16, "B: BACK TO TITLE");
+    DISPLAY_ON;
 }
 
 void draw_hud(void) {
@@ -407,6 +414,7 @@ void draw_hud(void) {
 
 void draw_tech_menu(void) {
     char buf[22];
+    DISPLAY_OFF;
     clear_screen();
     print_at(0, 1, "=== TECH TREE ===");
     sprintf(buf, "SCIENCE: %u", science);
@@ -428,6 +436,7 @@ void draw_tech_menu(void) {
     print_at(0, 13, buf);
 
     print_at(0, 16, "A:RESEARCH  B:BACK");
+    DISPLAY_ON;
 }
 
 void draw_city_menu(void) {
@@ -435,6 +444,7 @@ void draw_city_menu(void) {
     uint8_t has_lib = (c_idx != -1) ? cities[c_idx].has_library : 0;
     char buf[22];
 
+    DISPLAY_OFF;
     clear_screen();
     print_at(0, 1, "== CITY PRODUCTION ==");
     sprintf(buf, "PRODUCTION: %u", prod);
@@ -458,6 +468,7 @@ void draw_city_menu(void) {
     print_at(2, 14, "+4 SCIENCE/TURN!");
 
     print_at(0, 16, "A:BUILD     B:BACK");
+    DISPLAY_ON;
 }
 
 uint8_t found_city(uint8_t owner, uint8_t x, uint8_t y) {
@@ -652,6 +663,7 @@ void main(void) {
 
     SHOW_BKG;
     SHOW_SPRITES;
+    DISPLAY_ON;
 
     ui_mode = 3;
     menu_idx = 0;
@@ -661,10 +673,26 @@ void main(void) {
     while (1) {
         uint8_t keys = joypad();
         uint8_t pressed = keys & ~prev_keys;
+        uint8_t dpad_step = 0;
         prev_keys = keys;
         anim_timer++;
 
-        if (pressed) {
+        // Smooth hold-to-move D-pad on the world map (repeats every 8 frames)
+        if (ui_mode == 0 && (keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN))) {
+            if (pressed & (J_LEFT | J_RIGHT | J_UP | J_DOWN)) {
+                dpad_step = keys;
+                move_repeat = 14;
+            } else if (move_repeat > 0) {
+                move_repeat--;
+            } else {
+                dpad_step = keys;
+                move_repeat = 6;
+            }
+        } else {
+            move_repeat = 0;
+        }
+
+        if (pressed || dpad_step) {
             if (ui_mode == 3) {
                 if ((pressed & J_UP) && menu_idx > 0) {
                     menu_idx--;
@@ -699,13 +727,15 @@ void main(void) {
                 }
             }
             else if (ui_mode == 0) {
-                event_msg = 0;
-                if ((pressed & J_LEFT) && cur_x > 0) cur_x--;
-                if ((pressed & J_RIGHT) && cur_x < MAP_W - 1) cur_x++;
-                if ((pressed & J_UP) && cur_y > 1) cur_y--;
-                if ((pressed & J_DOWN) && cur_y < MAP_H - 1) cur_y++;
-
-                update_camera();
+                if (dpad_step) {
+                    event_msg = 0;
+                    if ((dpad_step & J_LEFT) && cur_x > 0) cur_x--;
+                    if ((dpad_step & J_RIGHT) && cur_x < MAP_W - 1) cur_x++;
+                    if ((dpad_step & J_UP) && cur_y > 1) cur_y--;
+                    if ((dpad_step & J_DOWN) && cur_y < MAP_H - 1) cur_y++;
+                    update_camera();
+                    draw_hud();
+                }
 
                 if (pressed & J_SELECT) {
                     ui_mode = 1;
@@ -799,8 +829,6 @@ void main(void) {
                     }
                 } else if (pressed & J_START) {
                     end_turn();
-                } else {
-                    draw_hud();
                 }
             }
             else if (ui_mode == 1) {
