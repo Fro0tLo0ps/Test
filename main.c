@@ -1,6 +1,5 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
-#include <gbdk/font.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -10,7 +9,7 @@
 #define VIEW_H 8
 #define MAX_UNITS 16
 #define MAX_CITIES 8
-#define TILE_OFFSET 128
+#define TILE_OFFSET 64
 
 const palette_color_t bg_palettes[] = {
     // Palette 0: Text / HUD / Plains
@@ -36,6 +35,58 @@ const palette_color_t spr_palettes[] = {
     RGB_WHITE, RGB(14, 24, 31), RGB(4, 10, 28), RGB(1, 3, 10),
     // Sprite Palette 2: AI Units (Crimson Red)
     RGB_WHITE, RGB(31, 10, 8), RGB(20, 2, 2), RGB(4, 0, 0)
+};
+
+// Built-in 8x8 1bpp font (48 glyphs: 0=space, 1-26=A-Z, 27-36=0-9, 37-47=symbols)
+const uint8_t font_1bpp[48][8] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // 0: ' '
+    {0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00}, // 1: A
+    {0x7C,0x66,0x66,0x7C,0x66,0x66,0x7C,0x00}, // 2: B
+    {0x3C,0x66,0x60,0x60,0x60,0x66,0x3C,0x00}, // 3: C
+    {0x78,0x6C,0x66,0x66,0x66,0x6C,0x78,0x00}, // 4: D
+    {0x7E,0x60,0x60,0x7C,0x60,0x60,0x7E,0x00}, // 5: E
+    {0x7E,0x60,0x60,0x7C,0x60,0x60,0x60,0x00}, // 6: F
+    {0x3C,0x66,0x60,0x6E,0x66,0x66,0x3E,0x00}, // 7: G
+    {0x66,0x66,0x66,0x7E,0x66,0x66,0x66,0x00}, // 8: H
+    {0x3C,0x18,0x18,0x18,0x18,0x18,0x3C,0x00}, // 9: I
+    {0x1E,0x0C,0x0C,0x0C,0x0C,0x6C,0x38,0x00}, // 10: J
+    {0x66,0x6C,0x78,0x70,0x78,0x6C,0x66,0x00}, // 11: K
+    {0x60,0x60,0x60,0x60,0x60,0x60,0x7E,0x00}, // 12: L
+    {0x63,0x77,0x7F,0x6B,0x63,0x63,0x63,0x00}, // 13: M
+    {0x66,0x76,0x7E,0x7E,0x6E,0x66,0x66,0x00}, // 14: N
+    {0x3C,0x66,0x66,0x66,0x66,0x66,0x3C,0x00}, // 15: O
+    {0x7C,0x66,0x66,0x7C,0x60,0x60,0x60,0x00}, // 16: P
+    {0x3C,0x66,0x66,0x66,0x6E,0x3C,0x06,0x00}, // 17: Q
+    {0x7C,0x66,0x66,0x7C,0x6C,0x66,0x66,0x00}, // 18: R
+    {0x3C,0x66,0x60,0x3C,0x06,0x66,0x3C,0x00}, // 19: S
+    {0x7E,0x18,0x18,0x18,0x18,0x18,0x18,0x00}, // 20: T
+    {0x66,0x66,0x66,0x66,0x66,0x66,0x3C,0x00}, // 21: U
+    {0x66,0x66,0x66,0x66,0x66,0x3C,0x18,0x00}, // 22: V
+    {0x63,0x63,0x63,0x6B,0x7F,0x77,0x63,0x00}, // 23: W
+    {0x66,0x66,0x3C,0x18,0x3C,0x66,0x66,0x00}, // 24: X
+    {0x66,0x66,0x66,0x3C,0x18,0x18,0x18,0x00}, // 25: Y
+    {0x7E,0x06,0x0C,0x18,0x30,0x60,0x7E,0x00}, // 26: Z
+    {0x3C,0x66,0x6E,0x76,0x66,0x66,0x3C,0x00}, // 27: 0
+    {0x18,0x38,0x18,0x18,0x18,0x18,0x7E,0x00}, // 28: 1
+    {0x3C,0x66,0x06,0x0C,0x18,0x30,0x7E,0x00}, // 29: 2
+    {0x3C,0x66,0x06,0x1C,0x06,0x66,0x3C,0x00}, // 30: 3
+    {0x0C,0x1C,0x3C,0x6C,0x7E,0x0C,0x0C,0x00}, // 31: 4
+    {0x7E,0x60,0x7C,0x06,0x06,0x66,0x3C,0x00}, // 32: 5
+    {0x1C,0x30,0x60,0x7C,0x66,0x66,0x3C,0x00}, // 33: 6
+    {0x7E,0x66,0x0C,0x18,0x18,0x18,0x18,0x00}, // 34: 7
+    {0x3C,0x66,0x66,0x3C,0x66,0x66,0x3C,0x00}, // 35: 8
+    {0x3C,0x66,0x66,0x3E,0x06,0x0C,0x38,0x00}, // 36: 9
+    {0x00,0x18,0x18,0x00,0x18,0x18,0x00,0x00}, // 37: :
+    {0x30,0x18,0x0C,0x06,0x0C,0x18,0x30,0x00}, // 38: >
+    {0x00,0x00,0x7E,0x00,0x7E,0x00,0x00,0x00}, // 39: =
+    {0x00,0x66,0x3C,0x7E,0x3C,0x66,0x00,0x00}, // 40: *
+    {0x0C,0x18,0x30,0x30,0x30,0x18,0x0C,0x00}, // 41: (
+    {0x30,0x18,0x0C,0x0C,0x0C,0x18,0x30,0x00}, // 42: )
+    {0x00,0x18,0x18,0x7E,0x18,0x18,0x00,0x00}, // 43: +
+    {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00}, // 44: -
+    {0x06,0x06,0x0C,0x18,0x30,0x60,0x60,0x00}, // 45: /
+    {0x18,0x18,0x18,0x18,0x18,0x00,0x18,0x00}, // 46: !
+    {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00}  // 47: .
 };
 
 const uint8_t terrain_pal[] = { 0, 0, 1, 2, 3, 4, 5, 6 };
@@ -159,14 +210,44 @@ uint8_t event_msg = 0;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
 
+void load_builtin_font(void) {
+    uint8_t g, row;
+    uint8_t tile_2bpp[16];
+    for (g = 0; g < 48; g++) {
+        for (row = 0; row < 8; row++) {
+            uint8_t bits = font_1bpp[g][row];
+            tile_2bpp[row * 2]     = bits;
+            tile_2bpp[row * 2 + 1] = bits; // Color 3 (dark green in Palette 0)
+        }
+        set_bkg_data(g, 1, tile_2bpp);
+    }
+}
+
+uint8_t char_to_tile(char c) {
+    if (c >= 'A' && c <= 'Z') return (uint8_t)(c - 'A' + 1);
+    if (c >= 'a' && c <= 'z') return (uint8_t)(c - 'a' + 1);
+    if (c >= '0' && c <= '9') return (uint8_t)(c - '0' + 27);
+    if (c == ':') return 37;
+    if (c == '>') return 38;
+    if (c == '=') return 39;
+    if (c == '*') return 40;
+    if (c == '(') return 41;
+    if (c == ')') return 42;
+    if (c == '+') return 43;
+    if (c == '-') return 44;
+    if (c == '/') return 45;
+    if (c == '!') return 46;
+    if (c == '.') return 47;
+    return 0;
+}
+
 void print_at(uint8_t sx, uint8_t sy, const char *str) {
     uint8_t vx = (cam_x * 2 + sx) & 31;
     uint8_t vy = (cam_y * 2 + sy) & 31;
     uint8_t zero = 0;
     while (*str) {
-        uint8_t raw = (uint8_t)(*str++);
-        uint8_t ch = (raw >= 32) ? (raw - 32) : 0;
-        set_bkg_tiles(vx, vy, 1, 1, &ch);
+        uint8_t t = char_to_tile(*str++);
+        set_bkg_tiles(vx, vy, 1, 1, &t);
         if (_cpu == CGB_TYPE) {
             VBK_REG = 1;
             set_bkg_tiles(vx, vy, 1, 1, &zero);
@@ -220,17 +301,6 @@ void hide_all_sprites(void) {
     for (i = 0; i < 24; i++) move_sprite(i, 0, 0);
 }
 
-void set_tile_pal_2x2(uint8_t sx, uint8_t sy, uint8_t pal) {
-    if (_cpu == CGB_TYPE) {
-        VBK_REG = 1;
-        set_bkg_tiles(sx,     sy,     1, 1, &pal);
-        set_bkg_tiles(sx + 1, sy,     1, 1, &pal);
-        set_bkg_tiles(sx,     sy + 1, 1, 1, &pal);
-        set_bkg_tiles(sx + 1, sy + 1, 1, 1, &pal);
-        VBK_REG = 0;
-    }
-}
-
 void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
     uint8_t base = TILE_OFFSET + (tile_id * 4);
     uint8_t t0 = base, t1 = base + 1, t2 = base + 2, t3 = base + 3;
@@ -238,7 +308,16 @@ void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
     set_bkg_tiles(sx + 1, sy,     1, 1, &t1);
     set_bkg_tiles(sx,     sy + 1, 1, 1, &t2);
     set_bkg_tiles(sx + 1, sy + 1, 1, 1, &t3);
-    set_tile_pal_2x2(sx, sy, terrain_pal[tile_id]);
+
+    if (_cpu == CGB_TYPE) {
+        uint8_t pal = terrain_pal[tile_id];
+        VBK_REG = 1;
+        set_bkg_tiles(sx,     sy,     1, 1, &pal);
+        set_bkg_tiles(sx + 1, sy,     1, 1, &pal);
+        set_bkg_tiles(sx,     sy + 1, 1, 1, &pal);
+        set_bkg_tiles(sx + 1, sy + 1, 1, 1, &pal);
+        VBK_REG = 0;
+    }
 }
 
 void draw_map(void) {
@@ -319,7 +398,6 @@ void update_sprites(void) {
 void clear_screen(void) {
     uint8_t y, x;
     uint8_t blank = 0;
-    uint8_t zero = 0;
     cam_x = 0;
     cam_y = 0;
     move_bkg(0, 0);
@@ -328,7 +406,7 @@ void clear_screen(void) {
             set_bkg_tiles(x, y, 1, 1, &blank);
             if (_cpu == CGB_TYPE) {
                 VBK_REG = 1;
-                set_bkg_tiles(x, y, 1, 1, &zero);
+                set_bkg_tiles(x, y, 1, 1, &blank);
                 VBK_REG = 0;
             }
         }
@@ -415,15 +493,15 @@ void draw_tech_menu(void) {
     sprintf(buf, "SCIENCE: %u", science);
     print_at(0, 2, buf);
 
-    sprintf(buf, "%c1.ARCHERY (15S) %s", (menu_idx==0)?'>':' ', (tech_unlocked>=1)?"[OK]":"");
+    sprintf(buf, "%c1.ARCHERY (15S) %s", (menu_idx==0)?'>':' ', (tech_unlocked>=1)?"OK":"");
     print_at(0, 4, buf);
     print_at(2, 5, "UNLOCKS RANGED ARCHR");
 
-    sprintf(buf, "%c2.SAILING (25S) %s", (menu_idx==1)?'>':' ', (tech_unlocked>=2)?"[OK]":"");
+    sprintf(buf, "%c2.SAILING (25S) %s", (menu_idx==1)?'>':' ', (tech_unlocked>=2)?"OK":"");
     print_at(0, 7, buf);
     print_at(2, 8, "UNITS CROSS WATER");
 
-    sprintf(buf, "%c3.IRONWRK (40S) %s", (menu_idx==2)?'>':' ', (tech_unlocked>=3)?"[OK]":"");
+    sprintf(buf, "%c3.IRONWRK (40S) %s", (menu_idx==2)?'>':' ', (tech_unlocked>=3)?"OK":"");
     print_at(0, 10, buf);
     print_at(2, 11, "+1 ATK/HP + SCI WIN");
 
@@ -450,13 +528,13 @@ void draw_city_menu(void) {
 
     sprintf(buf, "%c2.ARCHER  (8P)", (menu_idx==1)?'>':' ');
     print_at(0, 7, buf);
-    print_at(2, 8, (tech_unlocked>=1)?"RANGED 2-TILE ATK":"[NEEDS ARCHERY]");
+    print_at(2, 8, (tech_unlocked>=1)?"RANGED 2-TILE ATK":"NEEDS ARCHERY");
 
     sprintf(buf, "%c3.SETTLER (10P)", (menu_idx==2)?'>':' ');
     print_at(0, 10, buf);
     print_at(2, 11, "FOUNDS A NEW CITY");
 
-    sprintf(buf, "%c4.LIBRARY (8P) %s", (menu_idx==3)?'>':' ', has_lib ? "[OK]" : "");
+    sprintf(buf, "%c4.LIBRARY (8P) %s", (menu_idx==3)?'>':' ', has_lib ? "OK" : "");
     print_at(0, 13, buf);
     print_at(2, 14, "+4 SCIENCE/TURN!");
 
@@ -641,15 +719,13 @@ void main(void) {
     uint8_t prev_keys = 0;
     uint8_t i;
 
-    font_init();
-    font_load(font_ibm);
-
     SPRITES_8x16;
     if (_cpu == CGB_TYPE) {
         set_bkg_palette(0, 7, bg_palettes);
         set_sprite_palette(0, 3, spr_palettes);
     }
 
+    load_builtin_font();
     set_bkg_data(TILE_OFFSET, 32, bg_tiles);
     set_sprite_data(0, 10, spr_tiles);
 
