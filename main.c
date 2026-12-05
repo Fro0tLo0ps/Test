@@ -163,14 +163,13 @@ const uint8_t spr_tiles[] = {
     0x7E,0x7E,0x3C,0x3C,0x3C,0x24,0x24,0x24, 0x66,0x66,0xE7,0xE7,0x00,0x00,0x00,0x00
 };
 
-// Triangle-like 32-sample waveform for Channel 3 Bassline
+// Full-range 32-sample triangle waveform for Channel 3 Bassline
 const uint8_t bass_wave[16] = {
-    0x02, 0x46, 0x8A, 0xCE, 0xFF, 0xEC, 0xA8, 0x64,
-    0x20, 0x02, 0x46, 0x8A, 0xCE, 0xEC, 0xA8, 0x64
+    0x03, 0x69, 0xCF, 0xFC, 0x96, 0x30, 0x03, 0x69,
+    0xCF, 0xFC, 0x96, 0x30, 0x03, 0x69, 0xCF, 0xFC
 };
 
 // Medieval Strategy Theme in D Minor (32 steps)
-// GBC frequency values: freq = 2048 - (131072 / Hz)
 #define N_REST 0
 #define N_D4   1546
 #define N_E4   1602
@@ -188,11 +187,11 @@ const uint16_t melody_notes[32] = {
     N_G4, N_A4, N_Bb4, N_G4,    N_A4, N_E4, N_D4, N_REST
 };
 
-// Bassline frequencies (Channel 3 uses 2048 - 65536/Hz)
-#define B_D3   1546 // D3
-#define B_Bb2  1416 // Bb2
-#define B_C3   1492 // C3
-#define B_A2   1379 // A2
+// Bassline frequencies (Channel 3)
+#define B_D3   1546
+#define B_Bb2  1416
+#define B_C3   1492
+#define B_A2   1379
 
 const uint16_t bass_notes[32] = {
     B_D3, N_REST, B_D3, N_REST,   B_D3, N_REST, B_D3, N_REST,
@@ -255,51 +254,55 @@ uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
 void init_audio(void) {
     uint8_t i;
     NR52_REG = 0x80; // Master sound ON
-    NR50_REG = 0x77; // Max L/R volume
-    NR51_REG = 0xFF; // Route all 4 channels to L & R
+    NR50_REG = 0x77; // Max L/R master volume
+    NR51_REG = 0xFF; // Route CH1, CH2, CH3, CH4 to both L & R
 
-    // Load custom wave RAM for Channel 3 bassline
-    NR30_REG = 0x00; // Disable CH3 before writing wave RAM
+    NR30_REG = 0x00; // Turn off CH3 DAC to load wave RAM
     for (i = 0; i < 16; i++) {
         AUD3WAVE[i] = bass_wave[i];
     }
-    NR30_REG = 0x80; // Enable CH3 DAC
+    NR30_REG = 0x80; // Turn on CH3 DAC
 }
 
 void play_sfx(uint8_t id) {
     if (!music_on) return;
+    NR52_REG = 0x80;
+    NR50_REG = 0x77;
+    NR51_REG = 0xFF;
+
     if (id == 1) {
-        // Subtle cursor tick (CH2)
+        // Cursor blip (CH2)
         NR21_REG = 0x80;
-        NR22_REG = 0x41;
+        NR22_REG = 0xA1;
         NR23_REG = 0x00;
         NR24_REG = 0x87;
     } else if (id == 2) {
         // Select / Confirm chime (CH2)
         NR21_REG = 0x80;
-        NR22_REG = 0x92;
+        NR22_REG = 0xD2;
         NR23_REG = 0x40;
         NR24_REG = 0x86;
     } else if (id == 3) {
-        // Combat clash / explosion (CH4 Noise)
-        NR41_REG = 0x10;
-        NR42_REG = 0xC2;
+        // Combat clash (CH4 Noise)
+        NR41_REG = 0x00;
+        NR42_REG = 0xF2;
         NR43_REG = 0x55;
         NR44_REG = 0x80;
     } else if (id == 4) {
-        // City / Tech fanfare chord (CH2)
+        // City / Tech fanfare (CH2)
         NR21_REG = 0x40;
-        NR22_REG = 0xB4;
+        NR22_REG = 0xF4;
         NR23_REG = 0xB2;
         NR24_REG = 0x86;
     }
 }
 
 void update_music(void) {
-    uint8_t step_len = (ui_mode == 3) ? 12 : 16; // Slightly brisker on Title, relaxed in-game
+    uint8_t step_len = (ui_mode == 3) ? 12 : 16;
     if (!music_on) {
         NR12_REG = 0x00;
-        NR32_REG = 0x00;
+        NR14_REG = 0x80;
+        NR30_REG = 0x00;
         return;
     }
 
@@ -307,24 +310,33 @@ void update_music(void) {
     if (music_tick < step_len) return;
     music_tick = 0;
 
-    // Channel 1: Lead Melody (50% square duty)
+    NR52_REG = 0x80;
+    NR50_REG = 0x77;
+    NR51_REG = 0xFF;
+
+    // Channel 1: Lead Melody (50% square duty, loud sustained envelope)
     uint16_t m_freq = melody_notes[music_step];
     if (m_freq != N_REST) {
         NR10_REG = 0x00;
-        NR11_REG = 0x80; // 50% duty
-        NR12_REG = 0x72; // Medium volume, gentle decay
+        NR11_REG = 0x80; // 50% duty cycle
+        NR12_REG = 0xB4; // Volume 11/15, slow decay so notes ring clearly
         NR13_REG = (uint8_t)(m_freq & 0xFF);
         NR14_REG = 0x80 | (uint8_t)((m_freq >> 8) & 0x07);
+    } else {
+        NR12_REG = 0x00;
+        NR14_REG = 0x80;
     }
 
-    // Channel 3: Warm Wave Bassline
+    // Channel 3: Full-volume Wave Bassline
     uint16_t b_freq = bass_notes[music_step];
     if (b_freq != N_REST) {
-        NR30_REG = 0x80;
-        NR31_REG = 0x00;
-        NR32_REG = 0x40; // 50% output level (warm, non-overpowering)
+        NR30_REG = 0x80; // DAC ON
+        NR31_REG = 0x00; // Max length
+        NR32_REG = 0x20; // 100% output level
         NR33_REG = (uint8_t)(b_freq & 0xFF);
         NR34_REG = 0x80 | (uint8_t)((b_freq >> 8) & 0x07);
+    } else {
+        NR32_REG = 0x00; // Mute during bass rest
     }
 
     music_step = (music_step + 1) & 31;
