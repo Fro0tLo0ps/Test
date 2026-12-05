@@ -1,4 +1,5 @@
 #include <gb/gb.h>
+#include <gb/cgb.h>
 #include <gbdk/console.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8,6 +9,36 @@
 #define MAX_UNITS 12
 #define MAX_CITIES 6
 #define TILE_OFFSET 128
+
+// Game Boy Color Palettes (4 RGB555 colors per palette)
+const palette_color_t bg_palettes[] = {
+    // Palette 0: Text / HUD / Plains (Cream, Light Green, Grass Green, Dark Olive)
+    RGB_WHITE, RGB(22, 30, 18), RGB(10, 22, 10), RGB(3, 8, 4),
+    // Palette 1: Forest (Light Leaf, Emerald, Deep Pine, Dark Bark)
+    RGB(22, 30, 18), RGB(8, 24, 10), RGB(2, 14, 5), RGB(2, 6, 3),
+    // Palette 2: Mountain (Snow White, Light Slate, Rock Gray, Shadow Stone)
+    RGB_WHITE, RGB(22, 23, 25), RGB(12, 13, 15), RGB(4, 5, 7),
+    // Palette 3: Water (Whitecap, Sky Aqua, Ocean Blue, Deep Navy)
+    RGB_WHITE, RGB(12, 26, 31), RGB(3, 12, 26), RGB(1, 4, 14),
+    // Palette 4: Player City (White, Royal Blue, Gold Trim, Dark Navy)
+    RGB_WHITE, RGB(6, 14, 30), RGB(28, 22, 4), RGB(2, 5, 14),
+    // Palette 5: AI Citadel (White, Crimson Red, Dark Ember, Charcoal)
+    RGB_WHITE, RGB(28, 5, 5), RGB(16, 2, 2), RGB(4, 2, 3),
+    // Palette 6: Ancient Ruins (Cream, Sand Gold, Bronze, Dark Earth)
+    RGB(22, 30, 18), RGB(30, 25, 10), RGB(20, 14, 4), RGB(8, 5, 2)
+};
+
+const palette_color_t spr_palettes[] = {
+    // Sprite Palette 0: Cursor (Transparent, Bright Gold, Amber, Black)
+    RGB_WHITE, RGB(31, 28, 4), RGB(26, 16, 0), RGB_BLACK,
+    // Sprite Palette 1: Player Units (Transparent, Sky Blue, Royal Blue, Navy Outline)
+    RGB_WHITE, RGB(14, 24, 31), RGB(4, 10, 28), RGB(1, 3, 10),
+    // Sprite Palette 2: AI Units (Transparent, Bright Red, Dark Crimson, Black Outline)
+    RGB_WHITE, RGB(31, 10, 8), RGB(20, 2, 2), RGB(4, 0, 0)
+};
+
+// Map each terrain/city type (0..7) to its Background Palette index (0..6)
+const uint8_t terrain_pal[] = { 0, 0, 1, 2, 3, 4, 5, 6 };
 
 // 32 Background Tiles stored at VRAM indices 128..159
 const uint8_t bg_tiles[] = {
@@ -174,11 +205,11 @@ void update_sprites(void) {
 
     if ((anim_timer & 16) == 0) {
         set_sprite_tile(0, 0);
-        set_sprite_prop(0, 0);
+        set_sprite_prop(0, 0); // Palette 0 (Gold)
         move_sprite(0, cur_x * 16 + 8, cur_y * 16 + 32);
 
         set_sprite_tile(1, 0);
-        set_sprite_prop(1, S_FLIPX);
+        set_sprite_prop(1, S_FLIPX); // Palette 0 (Gold)
         move_sprite(1, cur_x * 16 + 16, cur_y * 16 + 32);
     } else {
         move_sprite(0, 0, 0);
@@ -188,12 +219,24 @@ void update_sprites(void) {
     for (i = 0; i < MAX_UNITS; i++) {
         if (units[i].active) {
             uint8_t tile = (units[i].owner == 1) ? (units[i].type * 2) : 8;
+            uint8_t pal = (units[i].owner == 1) ? 1 : 2; // Blue for P1, Red for AI
             set_sprite_tile(i + 2, tile);
-            set_sprite_prop(i + 2, 0);
+            set_sprite_prop(i + 2, pal);
             move_sprite(i + 2, units[i].x * 16 + 12, units[i].y * 16 + 32);
         } else {
             move_sprite(i + 2, 0, 0);
         }
+    }
+}
+
+void set_tile_pal_2x2(uint8_t sx, uint8_t sy, uint8_t pal) {
+    if (_cpu == CGB_TYPE) {
+        VBK_REG = 1;
+        set_bkg_tiles(sx,     sy,     1, 1, &pal);
+        set_bkg_tiles(sx + 1, sy,     1, 1, &pal);
+        set_bkg_tiles(sx,     sy + 1, 1, 1, &pal);
+        set_bkg_tiles(sx + 1, sy + 1, 1, 1, &pal);
+        VBK_REG = 0;
     }
 }
 
@@ -204,6 +247,7 @@ void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
     set_bkg_tiles(sx + 1, sy,     1, 1, &t1);
     set_bkg_tiles(sx,     sy + 1, 1, 1, &t2);
     set_bkg_tiles(sx + 1, sy + 1, 1, 1, &t3);
+    set_tile_pal_2x2(sx, sy, terrain_pal[tile_id]);
 }
 
 void draw_map(void) {
@@ -216,7 +260,17 @@ void draw_map(void) {
 }
 
 void clear_screen(void) {
-    uint8_t y;
+    uint8_t y, x;
+    uint8_t zero = 0;
+    if (_cpu == CGB_TYPE) {
+        VBK_REG = 1;
+        for (y = 0; y < 18; y++) {
+            for (x = 0; x < 20; x++) {
+                set_bkg_tiles(x, y, 1, 1, &zero);
+            }
+        }
+        VBK_REG = 0;
+    }
     for (y = 0; y < 18; y++) {
         gotoxy(0, y);
         printf("                    ");
@@ -410,7 +464,6 @@ void start_new_game(void) {
     event_msg = 0;
     ui_mode = 0;
 
-    // AI Capital placed first in slot 0, followed by player starting units
     found_city(2, 7, 5);
     spawn_unit(2, 2, 7, 4);
     spawn_unit(1, 1, 2, 2);
@@ -438,7 +491,6 @@ void end_turn(void) {
     turn++;
     event_msg = 0;
 
-    // Collect yields from player cities only
     for (i = 0; i < MAX_CITIES; i++) {
         if (cities[i].active && cities[i].owner == 1) {
             uint8_t mtn_bonus = count_adj_terrain(cities[i].x, cities[i].y, 3) * 3;
@@ -458,7 +510,6 @@ void end_turn(void) {
                 units[i].hp++;
             }
         } else {
-            // Find nearest active player city as AI target
             uint8_t tx = 2, ty = 2, best_d = 99;
             for (c = 0; c < MAX_CITIES; c++) {
                 if (cities[c].active && cities[c].owner == 1) {
@@ -502,7 +553,6 @@ void end_turn(void) {
         }
     }
 
-    // Spawn AI reinforcements ONLY at an active AI-owned city
     if (turn % ai_spawn_rate == 0) {
         for (c = 0; c < MAX_CITIES; c++) {
             if (cities[c].active && cities[c].owner == 2 && world[cities[c].y][cities[c].x] == 6) {
@@ -525,6 +575,11 @@ void main(void) {
     uint8_t i;
 
     SPRITES_8x16;
+    if (_cpu == CGB_TYPE) {
+        set_bkg_palette(0, 7, bg_palettes);
+        set_sprite_palette(0, 3, spr_palettes);
+    }
+
     set_bkg_data(TILE_OFFSET, 32, bg_tiles);
     set_sprite_data(0, 10, spr_tiles);
 
