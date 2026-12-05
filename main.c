@@ -159,7 +159,6 @@ uint8_t event_msg = 0;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
 
-// Write ASCII string directly to visible screen tiles (safe with scrolling)
 void print_at(uint8_t sx, uint8_t sy, const char *str) {
     uint8_t vx = (cam_x * 2 + sx) & 31;
     uint8_t vy = (cam_y * 2 + sy) & 31;
@@ -275,7 +274,6 @@ void update_sprites(void) {
         return;
     }
 
-    // Cursor position in viewport (row 0 is HUD, map starts at Y=16)
     if ((anim_timer & 16) == 0 && cur_y > cam_y) {
         uint8_t sx = (cur_x - cam_x) * 16 + 8;
         uint8_t sy = (cur_y - cam_y) * 16 + 16;
@@ -631,6 +629,10 @@ void end_turn(void) {
 void main(void) {
     uint8_t prev_keys = 0;
     uint8_t i;
+
+    // Force GBDK to initialize the built-in ASCII font tiles in VRAM (0..127)
+    gotoxy(0, 0);
+    printf(" ");
 
     SPRITES_8x16;
     if (_cpu == CGB_TYPE) {
