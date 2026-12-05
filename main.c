@@ -7,8 +7,9 @@
 #define MAP_H 8
 #define MAX_UNITS 12
 #define MAX_CITIES 5
+#define TILE_OFFSET 128
 
-// 28 Background Tiles (4 quadrants per 16x16 meta-tile: TL, TR, BL, BR)
+// 28 Background Tiles stored at VRAM indices 128..155 (safe from printf font tiles 0..127)
 // 0-3: Blank, 4-7: Plains, 8-11: Forest, 12-15: Mountain, 16-19: Water, 20-23: P1 City, 24-27: AI City
 const uint8_t bg_tiles[] = {
     // 0-3: Blank
@@ -54,8 +55,7 @@ const uint8_t bg_tiles[] = {
     0xFF,0xEB,0xFF,0xFF,0xFF,0xF7,0xFF,0xE7, 0xFF,0xE7,0xFF,0xE7,0xFF,0xFF,0xFF,0xFF
 };
 
-// 8x16 Double-Height Sprites (2 tiles per sprite: top 8x8, bottom 8x8)
-// 0-1: Cursor, 2-3: Settler, 4-5: Warrior, 6-7: Archer, 8-9: AI Warlord
+// 8x16 Double-Height Sprites
 const uint8_t spr_tiles[] = {
     // 0-1: Corner Bracket Cursor (top & bottom)
     0xF0,0xF0,0x80,0x80,0x80,0x80,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
@@ -162,7 +162,7 @@ void draw_map(void) {
     uint8_t x, y;
     for (y = 0; y < MAP_H; y++) {
         for (x = 0; x < MAP_W; x++) {
-            uint8_t base = world[y][x] * 4;
+            uint8_t base = TILE_OFFSET + (world[y][x] * 4);
             uint8_t t0 = base, t1 = base + 1, t2 = base + 2, t3 = base + 3;
             uint8_t sx = x * 2;
             uint8_t sy = y * 2 + 2;
@@ -339,7 +339,7 @@ void main(void) {
     uint8_t i;
 
     SPRITES_8x16;
-    set_bkg_data(0, 28, bg_tiles);
+    set_bkg_data(TILE_OFFSET, 28, bg_tiles);
     set_sprite_data(0, 10, spr_tiles);
 
     spawn_unit(1, 1, 2, 2);
