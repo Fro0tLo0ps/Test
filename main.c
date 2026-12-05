@@ -2,12 +2,12 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define MAP_W 16
-#define MAP_H 16
+#define MAX_MAP_W 32
+#define MAX_MAP_H 32
 #define VIEW_W 15
 #define VIEW_H 9
-#define MAX_UNITS 24
-#define MAX_CITIES 12
+#define MAX_UNITS 32
+#define MAX_CITIES 16
 #define TILE_OFFSET 64
 #define NUM_TECHS 6
 #define NUM_CIVS 4
@@ -51,6 +51,14 @@ const char *civ_bonus2[NUM_CIVS] = {
     "+4 STARTING PROD & +1 ATK",
     "SETTLERS 8P & +1 CITY DEF"
 };
+
+const char *map_size_names[3] = {
+    "SMALL  (16X16)",
+    "MEDIUM (24X24)",
+    "LARGE  (32X32)"
+};
+
+const uint8_t map_dims[3] = { 16, 24, 32 };
 
 // 8x8 1bpp font bitmaps
 const uint8_t font_1bpp[48][8] = {
@@ -253,28 +261,13 @@ typedef struct {
     uint8_t active, owner, x, y, has_library;
 } City;
 
-const uint8_t base_world[MAP_H][MAP_W] = {
-    {4,4,4,1,7,2,3,4,4,3,3,2,1,7,4,4},
-    {4,4,1,1,2,3,3,4,1,1,2,2,1,1,1,4},
-    {4,1,1,2,1,1,4,4,1,7,1,4,4,1,2,1},
-    {1,1,2,1,1,1,4,1,1,2,1,4,1,1,1,1},
-    {1,2,1,1,2,1,1,1,2,1,1,1,1,2,3,1},
-    {3,1,1,1,1,4,4,1,1,1,4,4,1,1,3,3},
-    {3,3,2,1,4,4,4,4,2,1,4,4,1,2,1,1},
-    {4,1,1,1,4,4,1,7,1,4,4,1,1,1,2,1},
-    {4,1,2,2,1,4,1,2,1,4,1,1,2,1,1,4},
-    {1,1,3,3,1,1,1,1,1,1,1,2,3,1,1,4},
-    {1,2,3,1,1,2,4,4,2,1,4,4,3,2,1,1},
-    {1,1,1,1,2,1,4,4,1,1,4,4,1,1,1,1},
-    {4,1,7,1,1,1,4,1,1,2,1,1,1,2,1,4},
-    {4,4,1,2,1,4,4,1,2,3,1,4,1,1,1,4},
-    {4,4,4,1,1,4,4,4,3,3,4,4,4,1,4,4},
-    {4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4}
-};
-
-uint8_t world[MAP_H][MAP_W];
+uint8_t world[MAX_MAP_H][MAX_MAP_W];
 Unit units[MAX_UNITS];
 City cities[MAX_CITIES];
+
+uint8_t map_size_idx = 0; // 0=16x16, 1=24x24, 2=32x32
+uint8_t cur_map_w = 16;
+uint8_t cur_map_h = 16;
 
 uint8_t cur_x = 2, cur_y = 3;
 uint8_t cam_x = 0, cam_y = 0;
@@ -289,7 +282,8 @@ uint8_t ai_civ = CIV_VIKINGS;
 uint8_t tech_unlocked = 0;
 uint8_t hard_mode = 0;
 uint8_t music_on = 1;
-uint8_t ui_mode = 3; // 0=Map, 1=Tech, 2=City, 3=Title, 4=Help, 5=CivSelect
+// ui_mode: 0=Map, 1=Tech, 2=City, 3=Title, 4=Help, 5=CivSelect, 6=GameSetup
+uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t tech_scroll = 0;
 uint8_t game_over = 0;
@@ -300,7 +294,153 @@ uint8_t music_step = 0;
 uint8_t music_tick = 12;
 uint8_t sfx_hold = 0;
 
+uint32_t rng_state = 0x12345678u;
+
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
+
+uint32_t next_rand(void) {
+    uint32_t x = rng_state;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    rng_state = x ? x : 0x9E3779B9u;
+    return rng_state;
+}
+
+uint8_t rand_range(uint8_t max_val) {
+    return (uint8_t)(next_rand() % max_val);
+}
+
+uint8_t count_adj_terrain(uint8_t cx, uint8_t cy, uint8_t terrain) {
+    uint8_t count = 0;
+    int8_t dx, dy;
+    for (dy = -1; dy <= 1; dy++) {
+        for (dx = -1; dx <= 1; dx++) {
+            int8_t nx = (int8_t)cx + dx;
+            int8_t ny = (int8_t)cy + dy;
+            if (nx >= 0 && nx < cur_map_w && ny >= 0 && ny < cur_map_h) {
+                if (world[ny][nx] == terrain) count++;
+            }
+        }
+    }
+    return count;
+}
+
+void clear_landing_zone(uint8_t cx, uint8_t cy) {
+    world[cy][cx] = 1;
+    if (cx > 1 && world[cy][cx - 1] == 4) world[cy][cx - 1] = 1;
+    if (cx + 1 < cur_map_w - 1 && world[cy][cx + 1] == 4) world[cy][cx + 1] = 1;
+    if (cy > 1 && world[cy - 1][cx] == 4) world[cy - 1][cx] = 2; // Forest nearby
+    if (cy + 1 < cur_map_h - 1 && world[cy + 1][cx] == 4) world[cy + 1][cx] = 3; // Mountain nearby
+}
+
+// Procedural Continent & Resource Generator scaled to cur_map_w x cur_map_h
+void generate_random_map(void) {
+    uint8_t temp[MAX_MAP_H][MAX_MAP_W];
+    uint8_t x, y;
+
+    rng_state ^= ((uint32_t)anim_timer << 16) ^ ((uint32_t)REG_VCOUNT << 8) ^ (uint32_t)turn;
+    if (rng_state == 0) rng_state = 0xA5A51234u;
+    next_rand();
+
+    // 1. Base terrain scatter across active map dimensions
+    for (y = 0; y < MAX_MAP_H; y++) {
+        for (x = 0; x < MAX_MAP_W; x++) {
+            if (x == 0 || y == 0 || x >= cur_map_w - 1 || y >= cur_map_h - 1) {
+                world[y][x] = 4;
+            } else {
+                uint8_t r = rand_range(100);
+                if (r < 44) world[y][x] = 1;       // Plains
+                else if (r < 68) world[y][x] = 2;  // Forest
+                else if (r < 81) world[y][x] = 3;  // Mountain
+                else world[y][x] = 4;              // Lake / Sea
+            }
+        }
+    }
+
+    // 2. Cellular smoothing pass
+    for (y = 1; y < cur_map_h - 1; y++) {
+        for (x = 1; x < cur_map_w - 1; x++) {
+            uint8_t water_n = count_adj_terrain(x, y, 4);
+            uint8_t forest_n = count_adj_terrain(x, y, 2);
+            if (water_n >= 5) temp[y][x] = 4;
+            else if (water_n <= 1 && world[y][x] == 4) temp[y][x] = 1;
+            else if (forest_n >= 4 && world[y][x] == 1) temp[y][x] = 2;
+            else temp[y][x] = world[y][x];
+        }
+    }
+    for (y = 1; y < cur_map_h - 1; y++) {
+        for (x = 1; x < cur_map_w - 1; x++) {
+            world[y][x] = temp[y][x];
+        }
+    }
+
+    // 3. Carve winding East-West and North-South land corridors so continents stay connected
+    uint8_t path_y = 3 + rand_range(cur_map_h - 6);
+    for (x = 2; x <= cur_map_w - 3; x++) {
+        if (world[path_y][x] == 4) world[path_y][x] = 1;
+        if (path_y > 2 && world[path_y - 1][x] == 4) world[path_y - 1][x] = (rand_range(2) == 0) ? 1 : 2;
+        if (x > 3 && x < cur_map_w - 4) {
+            uint8_t dir = rand_range(3);
+            if (dir == 0 && path_y > 3) path_y--;
+            else if (dir == 2 && path_y < cur_map_h - 4) path_y++;
+        }
+    }
+
+    uint8_t path_x = 3 + rand_range(cur_map_w - 6);
+    for (y = 2; y <= cur_map_h - 3; y++) {
+        if (world[y][path_x] == 4) world[y][path_x] = 1;
+        if (y > 3 && y < cur_map_h - 4) {
+            uint8_t dir = rand_range(3);
+            if (dir == 0 && path_x > 3) path_x--;
+            else if (dir == 2 && path_x < cur_map_w - 4) path_x++;
+        }
+    }
+
+    // 4. Guarantee fair starting tiles for Player (2,3) & (3,3)
+    clear_landing_zone(2, 3);
+    world[3][3] = 1;
+
+    // 5. Guarantee fair starting tiles for AI Citadels scaled to map size
+    uint8_t c1x = cur_map_w - 3;
+    uint8_t c1y = cur_map_h - 5;
+    clear_landing_zone(c1x, c1y);
+    world[c1y - 1][c1x - 1] = 1;
+
+    uint8_t c2x = cur_map_w - 4;
+    uint8_t c2y = 3;
+    clear_landing_zone(c2x, c2y);
+    world[c2y][c2x - 1] = 1;
+
+    if (map_size_idx >= 1) {
+        uint8_t c3x = 4;
+        uint8_t c3y = cur_map_h - 4;
+        clear_landing_zone(c3x, c3y);
+        world[c3y - 1][c3x] = 1;
+    }
+    if (map_size_idx >= 2) {
+        uint8_t c4x = cur_map_w / 2;
+        uint8_t c4y = cur_map_h / 2;
+        clear_landing_zone(c4x, c4y);
+        world[c4y][c4x - 1] = 1;
+    }
+
+    // 6. Place Ancient Ruins scaled to map size (5 / 9 / 14)
+    uint8_t target_ruins = (map_size_idx == 0) ? 5 : ((map_size_idx == 1) ? 9 : 14);
+    uint8_t ruins_placed = 0;
+    uint16_t attempts = 0;
+    while (ruins_placed < target_ruins && attempts < 300) {
+        attempts++;
+        uint8_t rx = 1 + rand_range(cur_map_w - 2);
+        uint8_t ry = 1 + rand_range(cur_map_h - 2);
+        if (world[ry][rx] != 1 && world[ry][rx] != 2) continue;
+        if (rx <= 4 && ry <= 4) continue;
+        if (iabs((int8_t)rx - (int8_t)c1x) <= 2 && iabs((int8_t)ry - (int8_t)c1y) <= 2) continue;
+        if (iabs((int8_t)rx - (int8_t)c2x) <= 2 && iabs((int8_t)ry - (int8_t)c2y) <= 2) continue;
+        world[ry][rx] = 7;
+        ruins_placed++;
+    }
+}
 
 void init_audio(void) {
     REG_SOUNDCNT_X = 0x0080;
@@ -332,7 +472,7 @@ void play_sfx(uint8_t id) {
 }
 
 void update_music(void) {
-    uint8_t step_len = (ui_mode == 3 || ui_mode == 5) ? 12 : 16;
+    uint8_t step_len = (ui_mode >= 3) ? 12 : 16;
     if (!music_on) {
         REG_SOUNDCNT_L = 0x0077;
         return;
@@ -486,7 +626,7 @@ uint8_t char_to_tile(char c) {
 }
 
 void print_at(uint8_t sx, uint8_t sy, const char *str) {
-    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(30);
+    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(27);
     while (*str && sx < 30) {
         hud_map[sy * 32 + sx] = char_to_tile(*str++);
         sx++;
@@ -494,7 +634,7 @@ void print_at(uint8_t sx, uint8_t sy, const char *str) {
 }
 
 void clear_hud_layer(void) {
-    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(30);
+    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(27);
     uint16_t i;
     for (i = 0; i < 32 * 32; i++) hud_map[i] = 0;
 }
@@ -533,53 +673,45 @@ uint8_t count_units(uint8_t owner, uint8_t type_filter) {
     return count;
 }
 
-uint8_t count_adj_terrain(uint8_t cx, uint8_t cy, uint8_t terrain) {
-    uint8_t count = 0;
-    int8_t dx, dy;
-    for (dy = -1; dy <= 1; dy++) {
-        for (dx = -1; dx <= 1; dx++) {
-            int8_t nx = (int8_t)cx + dx;
-            int8_t ny = (int8_t)cy + dy;
-            if (nx >= 0 && nx < MAP_W && ny >= 0 && ny < MAP_H) {
-                if (world[ny][nx] == terrain) count++;
-            }
-        }
-    }
-    return count;
-}
-
 void hide_all_sprites(void) {
     uint8_t i;
-    for (i = 0; i < 32; i++) OAM[i].attr0 = OBJ_DISABLE;
+    for (i = 0; i < 64; i++) OAM[i].attr0 = OBJ_DISABLE;
+}
+
+// Write one 8x8 tile into a 512x512 (64x64 tile) BG1 map using screenblocks 28..31
+void set_bg1_tile(uint8_t tx, uint8_t ty, uint16_t entry) {
+    uint8_t sb = 28 + ((ty >> 5) * 2) + (tx >> 5);
+    uint16_t *map = (uint16_t *)SCREEN_BASE_BLOCK(sb);
+    map[(ty & 31) * 32 + (tx & 31)] = entry;
 }
 
 void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
-    uint16_t *map = (uint16_t *)SCREEN_BASE_BLOCK(31);
     uint16_t base = TILE_OFFSET + (tile_id * 4);
     uint16_t pal = (uint16_t)terrain_pal[tile_id] << 12;
 
-    map[sy * 32 + sx]             = base | pal;
-    map[sy * 32 + (sx + 1)]       = (base + 1) | pal;
-    map[(sy + 1) * 32 + sx]       = (base + 2) | pal;
-    map[(sy + 1) * 32 + (sx + 1)] = (base + 3) | pal;
+    set_bg1_tile(sx,     sy,     base | pal);
+    set_bg1_tile(sx + 1, sy,     (base + 1) | pal);
+    set_bg1_tile(sx,     sy + 1, (base + 2) | pal);
+    set_bg1_tile(sx + 1, sy + 1, (base + 3) | pal);
 }
 
 void draw_map(void) {
     uint8_t x, y;
-    for (y = 0; y < MAP_H; y++) {
-        for (x = 0; x < MAP_W; x++) {
-            draw_meta_tile(world[y][x], x * 2, y * 2);
+    for (y = 0; y < MAX_MAP_H; y++) {
+        for (x = 0; x < MAX_MAP_W; x++) {
+            uint8_t t = (x < cur_map_w && y < cur_map_h) ? world[y][x] : 4;
+            draw_meta_tile(t, x * 2, y * 2);
         }
     }
 }
 
 void update_camera(void) {
     if (cur_x < 7) cam_x = 0;
-    else if (cur_x > MAP_W - 8) cam_x = MAP_W - VIEW_W;
+    else if (cur_x > cur_map_w - 8) cam_x = cur_map_w - VIEW_W;
     else cam_x = cur_x - 7;
 
     if (cur_y < 4) cam_y = 0;
-    else if (cur_y > MAP_H - 5) cam_y = MAP_H - VIEW_H;
+    else if (cur_y > cur_map_h - 5) cam_y = cur_map_h - VIEW_H;
     else cam_y = cur_y - 4;
 
     if (ui_mode == 0) {
@@ -644,12 +776,10 @@ void draw_title_screen(void) {
     print_at(5, 3,  "*    POCKET CIV    *");
     print_at(5, 4,  "====================");
 
-    print_at(8, 7,  (menu_idx == 0) ? "> START GAME" : "  START GAME");
-    print_at(8, 9,  (menu_idx == 1) ? (hard_mode ? "> MODE: HARD  " : "> MODE: NORMAL")
-                                    : (hard_mode ? "  MODE: HARD  " : "  MODE: NORMAL"));
-    print_at(8, 11, (menu_idx == 2) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
+    print_at(8, 8,  (menu_idx == 0) ? "> START GAME" : "  START GAME");
+    print_at(8, 10, (menu_idx == 1) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
                                     : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
-    print_at(8, 13, (menu_idx == 3) ? "> HOW TO PLAY" : "  HOW TO PLAY");
+    print_at(8, 12, (menu_idx == 2) ? "> HOW TO PLAY" : "  HOW TO PLAY");
 
     print_at(5, 17, "4-CIV 4X GBA EDITION");
 }
@@ -671,7 +801,31 @@ void draw_civ_select_screen(void) {
 
     sprintf(buf, "BONUS 2: %s", civ_bonus2[menu_idx]);
     print_at(2, 16, buf);
-    print_at(2, 18, "A:PLAY AS CIV   B:BACK TO MENU");
+    print_at(2, 18, "A:NEXT SETUP    B:BACK TO MENU");
+}
+
+void draw_setup_screen(void) {
+    char buf[48];
+    clear_hud_layer();
+    REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
+
+    print_at(4, 1, "===== WORLD SETUP =====");
+    sprintf(buf, "CIVILIZATION: %s", civ_names[player_civ]);
+    print_at(4, 3, buf);
+
+    sprintf(buf, "%cMAP SIZE: %s", (menu_idx == 0) ? '>' : ' ', map_size_names[map_size_idx]);
+    print_at(3, 6, buf);
+    if (map_size_idx == 0) print_at(5, 7, "2 AI CITADELS / FAST GAME");
+    else if (map_size_idx == 1) print_at(5, 7, "3 AI CITADELS / BALANCED");
+    else print_at(5, 7, "4 AI CITADELS / EPIC WAR");
+
+    sprintf(buf, "%cDIFFICULTY: %s", (menu_idx == 1) ? '>' : ' ', hard_mode ? "HARD  " : "NORMAL");
+    print_at(3, 10, buf);
+    print_at(5, 11, hard_mode ? "STRONGER AI UNITS & PROD" : "STANDARD AI OPPONENT");
+
+    print_at(3, 14, (menu_idx == 2) ? "> LAUNCH CAMPAIGN!" : "  LAUNCH CAMPAIGN!");
+
+    print_at(2, 18, "L/R OR A:CHANGE   B:CIV SELECT");
 }
 
 void draw_help_screen(void) {
@@ -716,7 +870,7 @@ void draw_hud(void) {
         print_at(0, 1, "ENEMY FOUNDED A NEW CITADEL!  ");
     } else if (event_msg == 5) {
         char vs_buf[48];
-        sprintf(vs_buf, "%s VS %s! GO!            ", civ_names[player_civ], civ_names[ai_civ]);
+        sprintf(vs_buf, "%s VS %s (%UX%U)!      ", civ_names[player_civ], civ_names[ai_civ], cur_map_w, cur_map_h);
         vs_buf[30] = '\0';
         print_at(0, 1, vs_buf);
     } else if (selected_unit != -1) {
@@ -856,9 +1010,9 @@ void spawn_unit(uint8_t owner, uint8_t type, uint8_t x, uint8_t y) {
 }
 
 uint8_t find_ai_city_site(uint8_t sx, uint8_t sy, uint8_t *out_x, uint8_t *out_y) {
-    uint8_t x, y, c, best_dist = 99, found = 0;
-    for (y = 1; y < MAP_H - 1; y++) {
-        for (x = 1; x < MAP_W - 1; x++) {
+    uint8_t x, y, c, best_dist = 255, found = 0;
+    for (y = 1; y < cur_map_h - 1; y++) {
+        for (x = 1; x < cur_map_w - 1; x++) {
             uint8_t t = world[y][x];
             if (t != 1 && t != 2) continue;
             if (unit_at(x, y) != -1) continue;
@@ -885,7 +1039,6 @@ uint8_t find_ai_city_site(uint8_t sx, uint8_t sy, uint8_t *out_x, uint8_t *out_y
     return found;
 }
 
-// 8-Direction Smart Pathfinding Step (routes around lakes and friendly units)
 void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uint8_t allow_attack, uint8_t ai_atk) {
     int8_t dx, dy;
     uint8_t ux = units[u_idx].x;
@@ -893,14 +1046,13 @@ void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uin
     uint16_t best_score = 0xFFFF;
     uint8_t best_x = ux, best_y = uy, found_step = 0;
 
-    // 1. If military unit is already adjacent to a player unit or city, strike immediately!
     if (allow_attack) {
         for (dy = -1; dy <= 1; dy++) {
             for (dx = -1; dx <= 1; dx++) {
                 if (dx == 0 && dy == 0) continue;
                 int8_t nx = (int8_t)ux + dx;
                 int8_t ny = (int8_t)uy + dy;
-                if (nx < 0 || nx >= MAP_W || ny < 0 || ny >= MAP_H) continue;
+                if (nx < 0 || nx >= cur_map_w || ny < 0 || ny >= cur_map_h) continue;
                 if (world[ny][nx] == 4 && !can_sail) continue;
 
                 int8_t target = unit_at((uint8_t)nx, (uint8_t)ny);
@@ -935,13 +1087,12 @@ void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uin
         }
     }
 
-    // 2. Otherwise evaluate all 8 surrounding tiles to route around water & traffic
     for (dy = -1; dy <= 1; dy++) {
         for (dx = -1; dx <= 1; dx++) {
             if (dx == 0 && dy == 0) continue;
             int8_t nx = (int8_t)ux + dx;
             int8_t ny = (int8_t)uy + dy;
-            if (nx < 0 || nx >= MAP_W || ny < 0 || ny >= MAP_H) continue;
+            if (nx < 0 || nx >= cur_map_w || ny < 0 || ny >= cur_map_h) continue;
 
             uint8_t tile = world[ny][nx];
             if (tile == 4 && !can_sail) continue;
@@ -952,7 +1103,6 @@ void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uin
             uint8_t chebyshev = (adx > ady) ? adx : ady;
             uint16_t score = (uint16_t)chebyshev * 16 + (uint16_t)(adx + ady);
 
-            // Slight penalty for stepping onto enemy citadel tiles unless it is the destination
             if (tile == 6 && ((uint8_t)nx != tx || (uint8_t)ny != ty)) score += 4;
 
             if (score < best_score) {
@@ -971,7 +1121,7 @@ void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uin
 }
 
 void enter_map_mode(void) {
-    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(30);
+    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(27);
     uint16_t i;
     clear_hud_layer();
     for (i = 0; i < 64; i++) hud_map[i] = 0;
@@ -982,18 +1132,17 @@ void enter_map_mode(void) {
     update_sprites();
 }
 
-void start_new_game(uint8_t chosen_civ) {
-    uint8_t x, y, i;
-    player_civ = chosen_civ;
+void start_new_game(void) {
+    uint8_t i;
 
-    uint8_t offset = 1 + ((anim_timer + turn) % (NUM_CIVS - 1));
+    cur_map_w = map_dims[map_size_idx];
+    cur_map_h = map_dims[map_size_idx];
+
+    generate_random_map();
+
+    uint8_t offset = 1 + rand_range(NUM_CIVS - 1);
     ai_civ = (player_civ + offset) % NUM_CIVS;
 
-    for (y = 0; y < MAP_H; y++) {
-        for (x = 0; x < MAP_W; x++) {
-            world[y][x] = base_world[y][x];
-        }
-    }
     for (i = 0; i < MAX_UNITS; i++) units[i].active = 0;
     for (i = 0; i < MAX_CITIES; i++) cities[i].active = 0;
 
@@ -1014,11 +1163,31 @@ void start_new_game(uint8_t chosen_civ) {
     event_msg = 5;
     ui_mode = 0;
 
-    found_city(2, 13, 11);
-    found_city(2, 12, 3);
-    spawn_unit(2, UNIT_WARRIOR, 12, 10);
-    spawn_unit(2, UNIT_WARRIOR, 11, 3);
+    // Spawn AI Citadels & Garrisons scaled to selected map size
+    uint8_t c1x = cur_map_w - 3;
+    uint8_t c1y = cur_map_h - 5;
+    found_city(2, c1x, c1y);
+    spawn_unit(2, UNIT_WARRIOR, c1x - 1, c1y - 1);
 
+    uint8_t c2x = cur_map_w - 4;
+    uint8_t c2y = 3;
+    found_city(2, c2x, c2y);
+    spawn_unit(2, UNIT_WARRIOR, c2x - 1, c2y);
+
+    if (map_size_idx >= 1) {
+        uint8_t c3x = 4;
+        uint8_t c3y = cur_map_h - 4;
+        found_city(2, c3x, c3y);
+        spawn_unit(2, UNIT_WARRIOR, c3x, c3y - 1);
+    }
+    if (map_size_idx >= 2) {
+        uint8_t c4x = cur_map_w / 2;
+        uint8_t c4y = cur_map_h / 2;
+        found_city(2, c4x, c4y);
+        spawn_unit(2, UNIT_WARRIOR, c4x - 1, c4y);
+    }
+
+    // Player Starting Units
     spawn_unit(1, UNIT_SETTLER, 2, 3);
     spawn_unit(1, UNIT_WARRIOR, 3, 3);
 
@@ -1099,8 +1268,7 @@ void end_turn(void) {
                 }
             }
         } else {
-            uint8_t tx = 2, ty = 3, best_d = 99;
-            // Target nearest player city
+            uint8_t tx = 2, ty = 3, best_d = 255;
             for (c = 0; c < MAX_CITIES; c++) {
                 if (cities[c].active && cities[c].owner == 1) {
                     uint8_t d = iabs((int8_t)cities[c].x - (int8_t)units[i].x) +
@@ -1112,8 +1280,7 @@ void end_turn(void) {
                     }
                 }
             }
-            // Or nearest player unit if player has no cities yet
-            if (best_d == 99) {
+            if (best_d == 255) {
                 for (c = 0; c < MAX_UNITS; c++) {
                     if (units[c].active && units[c].owner == 1) {
                         uint8_t d = iabs((int8_t)units[c].x - (int8_t)units[i].x) +
@@ -1132,9 +1299,10 @@ void end_turn(void) {
     }
 
     uint8_t dummy_x, dummy_y;
+    uint8_t max_ai_cities = 5 + map_size_idx;
     uint8_t ai_settler_cost = (ai_civ == CIV_EGYPT) ? 10 : 12;
-    uint8_t can_expand = (count_cities(2) < 5 && count_units(2, UNIT_SETTLER) == 0 &&
-                          find_ai_city_site(12, 7, &dummy_x, &dummy_y));
+    uint8_t can_expand = (count_cities(2) < max_ai_cities && count_units(2, UNIT_SETTLER) == 0 &&
+                          find_ai_city_site(cur_map_w - 4, cur_map_h / 2, &dummy_x, &dummy_y));
 
     if (can_expand && ai_prod >= ai_settler_cost) {
         for (c = 0; c < MAX_CITIES; c++) {
@@ -1169,8 +1337,9 @@ int main(void) {
     irqInit();
     irqEnable(IRQ_VBLANK);
 
-    REG_BG0CNT = BG_PRIORITY(0) | CHAR_BASE(0) | BG_16_COLOR | SCREEN_BASE(30) | TEXTBG_SIZE_256x256;
-    REG_BG1CNT = BG_PRIORITY(2) | CHAR_BASE(0) | BG_16_COLOR | SCREEN_BASE(31) | TEXTBG_SIZE_256x256;
+    // BG0 uses screenblock 27 (256x256 HUD); BG1 uses screenblocks 28..31 (512x512 map up to 32x32)
+    REG_BG0CNT = BG_PRIORITY(0) | CHAR_BASE(0) | BG_16_COLOR | SCREEN_BASE(27) | TEXTBG_SIZE_256x256;
+    REG_BG1CNT = BG_PRIORITY(2) | CHAR_BASE(0) | BG_16_COLOR | SCREEN_BASE(28) | TEXTBG_SIZE_512x512;
 
     init_graphics();
     init_audio();
@@ -1185,6 +1354,7 @@ int main(void) {
         scanKeys();
         uint16_t pressed = keysDown();
         anim_timer++;
+        rng_state = (rng_state << 1) ^ (rng_state >> 31) ^ (uint32_t)pressed ^ (uint32_t)REG_VCOUNT;
         update_music();
 
         if (pressed) {
@@ -1193,7 +1363,7 @@ int main(void) {
                     menu_idx--;
                     play_sfx(1);
                     draw_title_screen();
-                } else if ((pressed & KEY_DOWN) && menu_idx < 3) {
+                } else if ((pressed & KEY_DOWN) && menu_idx < 2) {
                     menu_idx++;
                     play_sfx(1);
                     draw_title_screen();
@@ -1204,10 +1374,6 @@ int main(void) {
                         play_sfx(2);
                         draw_civ_select_screen();
                     } else if (menu_idx == 1) {
-                        hard_mode = !hard_mode;
-                        play_sfx(2);
-                        draw_title_screen();
-                    } else if (menu_idx == 2) {
                         music_on = !music_on;
                         if (music_on) {
                             init_audio();
@@ -1215,7 +1381,7 @@ int main(void) {
                             play_sfx(2);
                         }
                         draw_title_screen();
-                    } else if (menu_idx == 3) {
+                    } else if (menu_idx == 2) {
                         ui_mode = 4;
                         play_sfx(2);
                         draw_help_screen();
@@ -1232,7 +1398,11 @@ int main(void) {
                     play_sfx(1);
                     draw_civ_select_screen();
                 } else if (pressed & (KEY_A | KEY_START)) {
-                    start_new_game(menu_idx);
+                    player_civ = menu_idx;
+                    ui_mode = 6;
+                    menu_idx = 0;
+                    play_sfx(2);
+                    draw_setup_screen();
                 } else if (pressed & KEY_B) {
                     ui_mode = 3;
                     menu_idx = 0;
@@ -1240,9 +1410,58 @@ int main(void) {
                     draw_title_screen();
                 }
             }
+            else if (ui_mode == 6) {
+                if ((pressed & KEY_UP) && menu_idx > 0) {
+                    menu_idx--;
+                    play_sfx(1);
+                    draw_setup_screen();
+                } else if ((pressed & KEY_DOWN) && menu_idx < 2) {
+                    menu_idx++;
+                    play_sfx(1);
+                    draw_setup_screen();
+                } else if (pressed & KEY_LEFT) {
+                    if (menu_idx == 0) {
+                        map_size_idx = (map_size_idx > 0) ? (map_size_idx - 1) : 2;
+                        play_sfx(1);
+                        draw_setup_screen();
+                    } else if (menu_idx == 1) {
+                        hard_mode = !hard_mode;
+                        play_sfx(1);
+                        draw_setup_screen();
+                    }
+                } else if (pressed & KEY_RIGHT) {
+                    if (menu_idx == 0) {
+                        map_size_idx = (map_size_idx + 1) % 3;
+                        play_sfx(1);
+                        draw_setup_screen();
+                    } else if (menu_idx == 1) {
+                        hard_mode = !hard_mode;
+                        play_sfx(1);
+                        draw_setup_screen();
+                    }
+                } else if (pressed & (KEY_A | KEY_START)) {
+                    if (menu_idx == 0) {
+                        map_size_idx = (map_size_idx + 1) % 3;
+                        play_sfx(2);
+                        draw_setup_screen();
+                    } else if (menu_idx == 1) {
+                        hard_mode = !hard_mode;
+                        play_sfx(2);
+                        draw_setup_screen();
+                    } else if (menu_idx == 2) {
+                        start_new_game();
+                    }
+                } else if (pressed & KEY_B) {
+                    ui_mode = 5;
+                    menu_idx = player_civ;
+                    play_sfx(1);
+                    draw_civ_select_screen();
+                }
+            }
             else if (ui_mode == 4) {
                 if (pressed & (KEY_B | KEY_A | KEY_START)) {
                     ui_mode = 3;
+                    menu_idx = 0;
                     play_sfx(1);
                     draw_title_screen();
                 }
@@ -1259,9 +1478,9 @@ int main(void) {
                 if (pressed & (KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN)) {
                     event_msg = 0;
                     if ((pressed & KEY_LEFT) && cur_x > 0) cur_x--;
-                    if ((pressed & KEY_RIGHT) && cur_x < MAP_W - 1) cur_x++;
+                    if ((pressed & KEY_RIGHT) && cur_x < cur_map_w - 1) cur_x++;
                     if ((pressed & KEY_UP) && cur_y > 0) cur_y--;
-                    if ((pressed & KEY_DOWN) && cur_y < MAP_H - 1) cur_y++;
+                    if ((pressed & KEY_DOWN) && cur_y < cur_map_h - 1) cur_y++;
                     play_sfx(1);
                     update_camera();
                     draw_hud();
