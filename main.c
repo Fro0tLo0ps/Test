@@ -121,12 +121,13 @@ const uint8_t font_1bpp[48][8] = {
 };
 
 // High-Contrast 16x16 ASCII Pixel Art
+// Entry 0 = Textured Fog-of-War Clouds (uses Palette 15 on map)
 const char *terrain_art[8][16] = {
     {
-        "................","................","................","................",
-        "................","................","................","................",
-        "................","................","................","................",
-        "................","................","................","................"
+        "..1111..........",".1222211...111..","122222221.12221.",".1222221.1222221",
+        "..11111..122221.","..3..3....1111..","................",".......11111....",
+        "......1222221...","..11.122222221..",".122122222221...","122222221111....",
+        ".1222221....3..3","..11111.........","................","...3........3..."
     },
     {
         "1...............","................","....2...........","...121..........",
@@ -212,7 +213,7 @@ const char *sprite_art[6][16] = {
     }
 };
 
-const uint8_t terrain_pal[] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+const uint8_t terrain_pal[] = { 15, 1, 2, 3, 4, 5, 6, 7 };
 
 // D-Minor Medieval Chiptune
 #define N_REST 0
@@ -685,7 +686,7 @@ void init_graphics(void) {
     uint32_t *bg_vram = (uint32_t *)CHAR_BASE_BLOCK(0);
     uint32_t *obj_vram = (uint32_t *)OBJ_BASE_ADR;
 
-    // Palette 0: HUD Font & Unexplored Fog Shroud (color 0 = dark navy)
+    // Palette 0: HUD Font & World Border Void
     BG_PALETTE[0]  = RGB5(2, 3, 7);
     BG_PALETTE[1]  = RGB5(12, 16, 24);
     BG_PALETTE[2]  = RGB5(31, 27, 8);
@@ -744,6 +745,12 @@ void init_graphics(void) {
             BG_PALETTE[(p + 7) * 16 + c] = RGB5(r, g5, b);
         }
     }
+
+    // Palette 15: Unexplored Fog-of-War Cloud Shroud
+    BG_PALETTE[15 * 16 + 0] = RGB5(3, 5, 11);
+    BG_PALETTE[15 * 16 + 1] = RGB5(6, 9, 17);
+    BG_PALETTE[15 * 16 + 2] = RGB5(10, 14, 23);
+    BG_PALETTE[15 * 16 + 3] = RGB5(1, 2, 5);
 
     SPRITE_PALETTE[1] = RGB5(28, 18, 0);
     SPRITE_PALETTE[2] = RGB5(31, 30, 6);
@@ -912,12 +919,17 @@ void draw_map(void) {
     for (y = 0; y < MAX_MAP_H; y++) {
         for (x = 0; x < MAX_MAP_W; x++) {
             if (x >= cur_map_w || y >= cur_map_h) {
-                draw_meta_tile_pal(0, 0, x * 2, y * 2);
+                // Out-of-bounds area beyond map dimensions stays solid dark void
+                set_bg1_tile(x * 2,     y * 2,     0);
+                set_bg1_tile(x * 2 + 1, y * 2,     0);
+                set_bg1_tile(x * 2,     y * 2 + 1, 0);
+                set_bg1_tile(x * 2 + 1, y * 2 + 1, 0);
             } else if (fog[y][x] == FOG_UNEXPLORED) {
-                draw_meta_tile_pal(0, 0, x * 2, y * 2);
+                // Textured Fog-of-War cloud shroud
+                draw_meta_tile_pal(0, 15, x * 2, y * 2);
             } else if (fog[y][x] == FOG_EXPLORED) {
                 uint8_t t = world[y][x];
-                uint8_t dim_pal = (t >= 1 && t <= 7) ? (terrain_pal[t] + 7) : 0;
+                uint8_t dim_pal = (t >= 1 && t <= 7) ? (terrain_pal[t] + 7) : 15;
                 draw_meta_tile_pal(t, dim_pal, x * 2, y * 2);
             } else {
                 uint8_t t = world[y][x];
@@ -977,7 +989,6 @@ void update_sprites(void) {
 
     for (i = 0; i < MAX_UNITS; i++) {
         if (units[i].active) {
-            // Hide enemy units outside active Fog of War sight
             if (units[i].owner == 2 && fog[units[i].y][units[i].x] != FOG_VISIBLE) {
                 OAM[i + 1].attr0 = OBJ_DISABLE;
                 continue;
