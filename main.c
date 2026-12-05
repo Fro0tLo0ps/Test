@@ -159,7 +159,6 @@ uint8_t event_msg = 0;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
 
-// font_ibm maps ASCII codes shifted by -32 (space=0, '0'=16, 'A'=33)
 void print_at(uint8_t sx, uint8_t sy, const char *str) {
     uint8_t vx = (cam_x * 2 + sx) & 31;
     uint8_t vy = (cam_y * 2 + sy) & 31;
@@ -221,25 +220,22 @@ void hide_all_sprites(void) {
     for (i = 0; i < 24; i++) move_sprite(i, 0, 0);
 }
 
-void set_tile_pal_2x2(uint8_t sx, uint8_t sy, uint8_t pal) {
-    if (_cpu == CGB_TYPE) {
-        VBK_REG = 1;
-        set_bkg_tiles(sx,     sy,     1, 1, &pal);
-        set_bkg_tiles(sx + 1, sy,     1, 1, &pal);
-        set_bkg_tiles(sx,     sy + 1, 1, 1, &pal);
-        set_bkg_tiles(sx + 1, sy + 1, 1, 1, &pal);
-        VBK_REG = 0;
-    }
-}
-
 void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
     uint8_t base = TILE_OFFSET + (tile_id * 4);
-    uint8_t t0 = base, t1 = base + 1, t2 = base + 2, t3 = base + 3;
-    set_bkg_tiles(sx,     sy,     1, 1, &t0);
-    set_bkg_tiles(sx + 1, sy,     1, 1, &t1);
-    set_bkg_tiles(sx,     sy + 1, 1, 1, &t2);
-    set_bkg_tiles(sx + 1, sy + 1, 1, 1, &t3);
-    set_tile_pal_2x2(sx, sy, terrain_pal[tile_id]);
+    uint8_t tiles[4];
+    tiles[0] = base;
+    tiles[1] = base + 1;
+    tiles[2] = base + 2;
+    tiles[3] = base + 3;
+    set_bkg_tiles(sx, sy, 2, 2, tiles);
+
+    if (_cpu == CGB_TYPE) {
+        uint8_t pal = terrain_pal[tile_id];
+        uint8_t pals[4] = { pal, pal, pal, pal };
+        VBK_REG = 1;
+        set_bkg_tiles(sx, sy, 2, 2, pals);
+        VBK_REG = 0;
+    }
 }
 
 void draw_map(void) {
@@ -252,6 +248,9 @@ void draw_map(void) {
 }
 
 void update_camera(void) {
+    uint8_t old_cam_x = cam_x;
+    uint8_t old_cam_y = cam_y;
+
     if (cur_x < 4) cam_x = 0;
     else if (cur_x > MAP_W - 6) cam_x = MAP_W - VIEW_W;
     else cam_x = cur_x - 4;
@@ -261,6 +260,13 @@ void update_camera(void) {
     else cam_y = cur_y - 4;
 
     if (ui_mode == 0) {
+        // Restore the map row that previously held the 1-tile-tall HUD banner
+        if (old_cam_x != cam_x || old_cam_y != cam_y) {
+            uint8_t x;
+            for (x = 0; x < MAP_W; x++) {
+                draw_meta_tile(world[old_cam_y][x], x * 2, old_cam_y * 2);
+            }
+        }
         move_bkg(cam_x * 16, cam_y * 16);
     } else {
         cam_x = 0;
@@ -310,7 +316,7 @@ void update_sprites(void) {
 
 void clear_screen(void) {
     uint8_t y, x;
-    uint8_t blank = 0; // Tile 0 is space in font_ibm
+    uint8_t blank = 0;
     cam_x = 0;
     cam_y = 0;
     move_bkg(0, 0);
@@ -507,6 +513,8 @@ void start_new_game(void) {
 
     cur_x = 2;
     cur_y = 3;
+    cam_x = 0;
+    cam_y = 0;
     selected_unit = -1;
     turn = 1;
     prod = 6;
@@ -524,8 +532,8 @@ void start_new_game(void) {
     spawn_unit(1, 1, 2, 3);
     spawn_unit(1, 2, 3, 3);
 
-    update_camera();
     draw_map();
+    update_camera();
     draw_hud();
     update_sprites();
 }
@@ -622,7 +630,6 @@ void end_turn(void) {
     }
 
     selected_unit = -1;
-    draw_map();
     draw_hud();
     update_sprites();
 }
@@ -699,7 +706,6 @@ void main(void) {
                 if ((pressed & J_DOWN) && cur_y < MAP_H - 1) cur_y++;
 
                 update_camera();
-                draw_map();
 
                 if (pressed & J_SELECT) {
                     ui_mode = 1;
@@ -818,8 +824,8 @@ void main(void) {
                 }
                 if (pressed & J_B) {
                     ui_mode = 0;
-                    update_camera();
                     draw_map();
+                    update_camera();
                     draw_hud();
                 } else {
                     draw_tech_menu();
@@ -846,8 +852,8 @@ void main(void) {
                 }
                 if (pressed & J_B || ui_mode == 0) {
                     ui_mode = 0;
-                    update_camera();
                     draw_map();
+                    update_camera();
                     draw_hud();
                 } else {
                     draw_city_menu();
