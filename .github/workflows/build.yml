@@ -1,0 +1,20 @@
+name: Build Game Boy ROM
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: gbdk2020/gbdk2020:latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Compile ROM
+        run: lcc -Wa-l -Wl-m -Wl-j -o game.gb main.c
+
+      - name: Upload ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-rom
+          path: game.gb
