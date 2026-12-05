@@ -1,5 +1,8 @@
-name: Build Game Boy Color ROM
-on: [push]
+name: Build GBC ROM
+
+on:
+  push:
+    branches: [ main ]
 
 jobs:
   build:
@@ -10,10 +13,7 @@ jobs:
 
       - name: Download GBDK-2020
         run: |
-          curl -s https://api.github.com/repos/gbdk-2020/gbdk-2020/releases/latest \
-            | grep "browser_download_url.*linux64.tar.gz" \
-            | cut -d '"' -f 4 \
-            | xargs curl -L -o gbdk.tar.gz
+          curl -L -o gbdk.tar.gz https://github.com/gbdk-2020/gbdk-2020/releases/download/4.3.0/gbdk-linux64.tar.gz
           tar -xzf gbdk.tar.gz
 
       - name: Compile GBC ROM
@@ -22,5 +22,5 @@ jobs:
       - name: Upload ROM
         uses: actions/upload-artifact@v4
         with:
-          name: game-rom
+          name: game.gbc
           path: game.gbc
