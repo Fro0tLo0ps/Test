@@ -11,7 +11,7 @@
 #define TILE_OFFSET 64
 #define NUM_TECHS 6
 
-// 4bpp (16 colors per tile) 8x8 font bitmaps
+// 8x8 1bpp font bitmaps
 const uint8_t font_1bpp[48][8] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // 0: space
     {0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00}, // 1: A
@@ -63,78 +63,108 @@ const uint8_t font_1bpp[48][8] = {
     {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00}  // 47: .
 };
 
-const uint8_t bg_tiles_2bpp[] = {
-    // 0: Black/HUD
-    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-    // 1: Plains
-    0x00,0x00,0x00,0x00,0x10,0x00,0x28,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x04,0x00,
-    0x00,0x00,0x04,0x00,0x0A,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x40,0x00,0xA0,0x00,
-    0x00,0x00,0x02,0x00,0x05,0x00,0x00,0x00, 0x00,0x00,0x20,0x00,0x50,0x00,0x00,0x00,
-    0x00,0x00,0x00,0x00,0x08,0x00,0x14,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x02,0x00,
-    // 2: Forest
-    0x08,0x08,0x1C,0x14,0x3E,0x2A,0x1C,0x14, 0x3E,0x2A,0x7F,0x55,0x08,0x08,0x08,0x08,
-    0x00,0x00,0x10,0x10,0x38,0x28,0x7C,0x54, 0x38,0x28,0x7C,0x54,0xFE,0xAA,0x10,0x10,
-    0x00,0x00,0x20,0x20,0x70,0x50,0xF8,0xA8, 0x70,0x50,0xF8,0xA8,0x20,0x20,0x20,0x20,
-    0x04,0x04,0x0E,0x0A,0x1F,0x15,0x0E,0x0A, 0x1F,0x15,0x3F,0x2B,0x04,0x04,0x00,0x00,
-    // 3: Mountain
-    0x02,0x02,0x07,0x05,0x0F,0x0B,0x1F,0x17, 0x3F,0x2F,0x7F,0x5F,0xFF,0xBF,0xFF,0xBF,
-    0x80,0x80,0xE0,0xC0,0xF0,0xE0,0xF8,0xF0, 0xFC,0xF8,0xFE,0xFC,0xFF,0xFE,0xFF,0xFE,
-    0xFF,0xBF,0xFF,0xBF,0xFF,0xDF,0xFF,0xEF, 0xFF,0xF7,0xFF,0xFB,0xFF,0xFD,0xFF,0xFF,
-    0xFF,0xFE,0xFF,0xFE,0xFF,0xFD,0xFF,0xFB, 0xFF,0xF7,0xFF,0xEF,0xFF,0xDF,0xFF,0xFF,
-    // 4: Water
-    0x00,0xFF,0x00,0xFF,0x38,0xC7,0x44,0xBB, 0x00,0xFF,0x00,0xFF,0x07,0xF8,0x08,0xF7,
-    0x00,0xFF,0x00,0xFF,0x0E,0xF1,0x11,0xEE, 0x00,0xFF,0x00,0xFF,0x70,0x8F,0x88,0x77,
-    0x00,0xFF,0x07,0xF8,0x08,0xF7,0x00,0xFF, 0x00,0xFF,0x38,0xC7,0x44,0xBB,0x00,0xFF,
-    0x00,0xFF,0x70,0x8F,0x88,0x77,0x00,0xFF, 0x00,0xFF,0x0E,0xF1,0x11,0xEE,0x00,0xFF,
-    // 5: Player City
-    0x54,0x54,0x7C,0x44,0x7C,0x6C,0x7C,0x44, 0x7F,0x41,0x7F,0x55,0x7F,0x41,0x7F,0x41,
-    0x2A,0x2A,0x3E,0x22,0x3E,0x36,0x3E,0x22, 0xFE,0x82,0xFE,0xAA,0xFE,0x82,0xFE,0x82,
-    0x7F,0x41,0x7F,0x5D,0x7F,0x41,0x7F,0x47, 0x7F,0x4F,0x7F,0x4F,0x7F,0x4F,0xFF,0xFF,
-    0xFE,0x82,0xFE,0xBA,0xFE,0x82,0xFE,0xE2, 0xFE,0xF2,0xFE,0xF2,0xFE,0xF2,0xFF,0xFF,
-    // 6: Enemy Citadel
-    0x10,0x10,0x38,0x38,0x38,0x28,0x7C,0x7C, 0x7C,0x54,0xFE,0xFE,0xFE,0xBA,0xFF,0xFF,
-    0x08,0x08,0x1C,0x1C,0x1C,0x14,0x3E,0x3E, 0x3E,0x2A,0x7F,0x7F,0x7F,0x5D,0xFF,0xFF,
-    0xFF,0xD7,0xFF,0xFF,0xFF,0xEF,0xFF,0xE7, 0xFF,0xE7,0xFF,0xE7,0xFF,0xFF,0xFF,0xFF,
-    0xFF,0xEB,0xFF,0xFF,0xFF,0xF7,0xFF,0xE7, 0xFF,0xE7,0xFF,0xE7,0xFF,0xFF,0xFF,0xFF,
-    // 7: Ancient Ruins
-    0x00,0x00,0x1F,0x1F,0x3F,0x20,0x1F,0x1F, 0x0E,0x0A,0x0E,0x0A,0x0E,0x0A,0x0E,0x0A,
-    0x00,0x00,0xF8,0xF8,0xFC,0x04,0xF8,0xF8, 0x70,0x50,0x70,0x50,0x70,0x50,0x70,0x50,
-    0x0E,0x0A,0x0E,0x0A,0x1F,0x1F,0x3F,0x20, 0x7F,0x40,0x00,0x00,0x04,0x00,0x0A,0x00,
-    0x70,0x50,0x70,0x50,0xF8,0xF8,0xFC,0x04, 0xFE,0x02,0x00,0x00,0x20,0x00,0x50,0x00
+// High-Contrast 16x16 ASCII Pixel Art (4 quadrants per 16x16 tile: TL, TR, BL, BR)
+// Palette indices per tile:
+// '.' = 0 (base fill), '1' = 1 (mid tone), '2' = 2 (highlight), '3' = 3 (dark outline/shadow)
+const char *terrain_art[8][16] = {
+    // 0: Solid HUD Dark Banner
+    {
+        "................","................","................","................",
+        "................","................","................","................",
+        "................","................","................","................",
+        "................","................","................","................"
+    },
+    // 1: Plains (Clean sunlit meadow with subtle grass tufts & grid border)
+    {
+        "1...............","................","....2...........","...121..........",
+        "................","................","............2...","...........121..",
+        "................","................","..2.............",".121............",
+        "................","................","..........2.....",".........121...."
+    },
+    // 2: Forest (Layered dark-outlined pine trees with bright sunlit tips)
+    {
+        "....3......3....","...323....323...","..32123..32123..",".32111233211123.",
+        "3211111221111123",".333333..333333.","...33......33...","...33..33..33...",
+        "......3223......",".....321123.....","....32111123....","...3211111123...",
+        "..321111111123..","...3333333333...","......3333......","......3333......"
+    },
+    // 3: Mountain (Bold snow-capped twin peaks with dark shadow ridges)
+    {
+        ".......33.......","......3223......",".....322223.....","....32211223....",
+        "...3211331123...","..311133331113..",".31113333331113.","3111333333331113",
+        "...33......33...","..3223....3223..",".321123..321123.","3113311331133113",
+        "1133331113333111","1333333133333311","3333333333333333","3333333333333333"
+    },
+    // 4: Water (Deep ocean blue with bright cyan wave crests)
+    {
+        "................","..222......222..",".21112....21112.","................",
+        "................","......2222......",".....211112.....","................",
+        "................",".2222......2222.","211112....211112","................",
+        "................",".....222222.....","....21111112....","................"
+    },
+    // 5: Player City (Royal Blue & Gold Castle with tall keep & flags)
+    {
+        "......3223......","......3223......","..33..3113..33..",".3223.3113.3223.",
+        ".31133333333113.",".31111122111113.",".31331122113313.",".31331111113313.",
+        "3311111111111133","3111113333111113","3133113223113313","3133113223113313",
+        "3111113223111113","3111113333111113","3333333333333333","................"
+    },
+    // 6: Enemy Citadel (Crimson & Obsidian Spiked Fortress)
+    {
+        ".33..........33.","323....33....323","313...3223...313","3133..3113..3313",
+        "3111333113331113","3111111111111113",".31331122113313.",".31331122113313.",
+        ".31111111111113.","3311113333111133","3111113223111113","3133113223113313",
+        "3111113223111113","3111113333111113","3333333333333333","................"
+    },
+    // 7: Ancient Ruins (Golden temple columns on lush grass)
+    {
+        "................","..333333333333..",".32222222222223.","3211111111111123",
+        "3333333333333333","..3213....3123..","..3213....3123..","..3213.33.3123..",
+        "..321332233123..","..321331133123..","..3213....3123..",".333333..333333.",
+        "3222222332222223","3333333333333333","................","................"
+    }
 };
 
-const uint8_t spr_tiles_2bpp[] = {
-    // 0: Cursor (16x16 brackets)
-    0xF0,0xF0,0x80,0x80,0x80,0x80,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-    0x0F,0x0F,0x01,0x01,0x01,0x01,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x80,0x80,0x80,0x80,0xF0,0xF0,
-    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x01,0x01,0x01,0x01,0x0F,0x0F,
-    // 1: Settler (16x16)
-    0x01,0x01,0x01,0x01,0x01,0x01,0x01,0x01, 0x01,0x01,0x03,0x02,0x07,0x04,0x0F,0x08,
-    0xC0,0xC0,0x40,0xC0,0xC0,0xC0,0x00,0x00, 0x00,0x00,0xC0,0x40,0xE0,0x20,0xF0,0x10,
-    0x0F,0x0B,0x0F,0x08,0x0F,0x0F,0x07,0x07, 0x06,0x04,0x06,0x04,0x00,0x00,0x00,0x00,
-    0xF0,0xD0,0xF0,0x10,0xF0,0xF0,0xE0,0xE0, 0x60,0x20,0x60,0x20,0x00,0x00,0x00,0x00,
-    // 2: Warrior (16x16)
-    0x01,0x01,0x03,0x02,0x03,0x03,0x01,0x01, 0x04,0x04,0x07,0x05,0x0F,0x0D,0x0F,0x0D,
-    0x80,0x80,0xC0,0x40,0xC0,0xC0,0x80,0x80, 0x00,0x00,0xE0,0xA0,0xF0,0xB0,0xF0,0xB0,
-    0x07,0x05,0x03,0x03,0x03,0x02,0x02,0x02, 0x02,0x02,0x06,0x06,0x00,0x00,0x00,0x00,
-    0xE0,0xA0,0xC0,0xC0,0xC0,0x40,0x40,0x40, 0x40,0x40,0x60,0x60,0x00,0x00,0x00,0x00,
-    // 3: Archer (16x16)
-    0x01,0x01,0x03,0x02,0x03,0x03,0x01,0x01, 0x03,0x03,0x07,0x05,0x07,0x07,0x0F,0x0D,
-    0x80,0x80,0xC0,0x40,0xC0,0xC0,0x80,0x80, 0xE0,0xE0,0xD0,0x90,0xD0,0xD0,0x90,0x90,
-    0x07,0x07,0x03,0x03,0x03,0x02,0x02,0x02, 0x02,0x02,0x06,0x06,0x00,0x00,0x00,0x00,
-    0xD0,0xD0,0xE0,0xE0,0xC0,0x40,0x40,0x40, 0x40,0x40,0x60,0x60,0x00,0x00,0x00,0x00,
-    // 4: Enemy Warlord (16x16)
-    0x08,0x08,0x0C,0x08,0x07,0x03,0x05,0x07, 0x03,0x03,0x0F,0x0D,0x0F,0x0F,0x0D,0x0F,
-    0x10,0x10,0x30,0x10,0xE0,0xC0,0xA0,0xE0, 0xC0,0xC0,0xF0,0xB0,0xF0,0xF0,0xB0,0xF0,
-    0x07,0x07,0x03,0x03,0x03,0x02,0x02,0x02, 0x06,0x06,0x0E,0x0E,0x00,0x00,0x00,0x00,
-    0xE0,0xE0,0xC0,0xC0,0xC0,0x40,0x40,0x40, 0x60,0x60,0x70,0x70,0x00,0x00,0x00,0x00
+// High-Contrast 16x16 Sprite Art ('.'=transparent 0, '1'=main color, '2'=bright highlight, '3'=black outline)
+const char *sprite_art[5][16] = {
+    // 0: Selection Cursor (Bold Gold & Black Corner Frame)
+    {
+        "333333....333333","322223....322223","323333....333323","323..........323",
+        "323..........323","333..........333","................","................",
+        "................","................","333..........333","323..........323",
+        "323..........323","323333....333323","322223....322223","333333....333333"
+    },
+    // 1: Settler (Pioneer with White Covered Wagon & Banner)
+    {
+        "......3333......",".....322223.....","....32222223....","....32211223....",
+        "....32111123....","...3333333333...","..311111111113..","..312211112213..",
+        "..311111111113..","..333333333333..","...3223..3223...","...3223..3223...",
+        "....33....33....","................","................","................"
+    },
+    // 2: Warrior (Armored Knight with Broadsword & Kite Shield)
+    {
+        "......3333......",".....322223.....",".....313313.....","......3113......",
+        "..33.311113.33..",".32233122133223.",".32133111133123.",".32133111133123.",
+        "..33..3113..33..",".....313313.....",".....313313.....","....32233223....",
+        "....333..333....","................","................","................"
+    },
+    // 3: Archer (Scout with Hood & Curved Longbow)
+    {
+        ".....3333.......","....322223..33..","....313313.323..",".....3113.323...",
+        "....31111323....","...312211323....","...311111323....","....31111323....",
+        ".....3113.323...","....313313.323..","....313313..33..","...32233223.....",
+        "...333..333.....","................","................","................"
+    },
+    // 4: Enemy Warlord (Horned Crimson Berserker with Battleaxe)
+    {
+        "..33........33..",".323..3333..323.",".313.311113.313.","..333132231333..",
+        "....31111113....",".33331211213333.","3222311111132223","3212311111132123",
+        ".333..3113..333.",".....313313.....","....31133113....","...3223..3223...",
+        "...333....333...","................","................","................"
+    }
 };
 
-const uint8_t terrain_pal[] = { 0, 0, 1, 2, 3, 4, 5, 6 };
+const uint8_t terrain_pal[] = { 0, 1, 2, 3, 4, 5, 6, 7 };
 
 // D-Minor Medieval Chiptune
 #define N_REST 0
@@ -183,7 +213,6 @@ const char *tech_descs[NUM_TECHS] = {
     "LAUNCH SPACE VICTORY!"
 };
 
-// Unit types: 1=Settler, 2=Warrior, 3=Archer
 typedef struct {
     uint8_t active, owner, type, x, y, hp, max_hp, moves, dest_x, dest_y;
 } Unit;
@@ -225,7 +254,7 @@ uint16_t ai_prod = 4;
 uint8_t tech_unlocked = 0;
 uint8_t hard_mode = 0;
 uint8_t music_on = 1;
-uint8_t ui_mode = 3; // 0=Map, 1=Tech, 2=City, 3=Title, 4=Help
+uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t tech_scroll = 0;
 uint8_t game_over = 0;
@@ -297,18 +326,28 @@ void update_music(void) {
     music_step = (music_step + 1) & 31;
 }
 
-void load_2bpp_to_4bpp(uint32_t *dst_tile, const uint8_t *src_2bpp) {
-    uint8_t row, col;
-    for (row = 0; row < 8; row++) {
-        uint8_t lo = src_2bpp[row * 2];
-        uint8_t hi = src_2bpp[row * 2 + 1];
-        uint32_t packed_row = 0;
-        for (col = 0; col < 8; col++) {
-            uint8_t bit = 7 - col;
-            uint32_t px = (((hi >> bit) & 1) << 1) | ((lo >> bit) & 1);
-            packed_row |= (px << (col * 4));
+uint8_t ascii_to_px(char c) {
+    if (c == '1') return 1;
+    if (c == '2') return 2;
+    if (c == '3') return 3;
+    return 0;
+}
+
+// Pack a 16x16 ASCII art template into 4 consecutive 8x8 4bpp VRAM tiles (TL, TR, BL, BR)
+void upload_16x16_art(uint32_t *vram_base, uint16_t start_tile, const char *art[16]) {
+    uint8_t q, row, col;
+    for (q = 0; q < 4; q++) {
+        uint8_t ox = (q & 1) * 8;
+        uint8_t oy = (q >> 1) * 8;
+        uint32_t *dst = &vram_base[(start_tile + q) * 8];
+        for (row = 0; row < 8; row++) {
+            uint32_t packed = 0;
+            for (col = 0; col < 8; col++) {
+                uint32_t px = ascii_to_px(art[oy + row][ox + col]);
+                packed |= (px << (col * 4));
+            }
+            dst[row] = packed;
         }
-        dst_tile[row] = packed_row;
     }
 }
 
@@ -317,70 +356,91 @@ void init_graphics(void) {
     uint32_t *bg_vram = (uint32_t *)CHAR_BASE_BLOCK(0);
     uint32_t *obj_vram = (uint32_t *)OBJ_BASE_ADR;
 
-    BG_PALETTE[0]  = RGB5(0, 0, 0);
-    BG_PALETTE[1]  = RGB5(22, 30, 18);
-    BG_PALETTE[2]  = RGB5(10, 22, 10);
-    BG_PALETTE[3]  = RGB5(31, 31, 31);
+    // Pal 0: HUD / Menu Dark Navy & Crisp White Text
+    BG_PALETTE[0]  = RGB5(2, 3, 7);     // Deep navy solid HUD/Menu background
+    BG_PALETTE[1]  = RGB5(12, 16, 24);
+    BG_PALETTE[2]  = RGB5(31, 27, 8);   // Gold accent
+    BG_PALETTE[3]  = RGB5(31, 31, 31);  // Crisp white text
 
-    BG_PALETTE[16 + 0] = RGB5(22, 30, 18);
-    BG_PALETTE[16 + 1] = RGB5(8, 24, 10);
-    BG_PALETTE[16 + 2] = RGB5(2, 14, 5);
-    BG_PALETTE[16 + 3] = RGB5(2, 6, 3);
+    // Pal 1: Plains (Warm Golden-Green Meadow)
+    BG_PALETTE[16 + 0] = RGB5(16, 25, 10); // Rich meadow base
+    BG_PALETTE[16 + 1] = RGB5(12, 20, 7);  // Grass blade shadow
+    BG_PALETTE[16 + 2] = RGB5(24, 30, 14); // Sunlit clover highlight
+    BG_PALETTE[16 + 3] = RGB5(7, 13, 4);
 
-    BG_PALETTE[32 + 0] = RGB5(22, 30, 18);
-    BG_PALETTE[32 + 1] = RGB5(22, 23, 25);
-    BG_PALETTE[32 + 2] = RGB5(12, 13, 15);
-    BG_PALETTE[32 + 3] = RGB5(4, 5, 7);
+    // Pal 2: Forest (Deep Emerald Pines)
+    BG_PALETTE[32 + 0] = RGB5(13, 22, 9);  // Forest floor
+    BG_PALETTE[32 + 1] = RGB5(3, 15, 6);   // Deep pine green
+    BG_PALETTE[32 + 2] = RGB5(9, 25, 11);  // Sunlit pine needles
+    BG_PALETTE[32 + 3] = RGB5(2, 6, 3);    // Crisp dark outline & trunk
 
-    BG_PALETTE[48 + 0] = RGB5(31, 31, 31);
-    BG_PALETTE[48 + 1] = RGB5(12, 26, 31);
-    BG_PALETTE[48 + 2] = RGB5(3, 12, 26);
-    BG_PALETTE[48 + 3] = RGB5(1, 4, 14);
+    // Pal 3: Mountain (Slate Peaks + Snowcaps)
+    BG_PALETTE[48 + 0] = RGB5(14, 21, 10); // Foothill grass
+    BG_PALETTE[48 + 1] = RGB5(15, 16, 19); // Rock mid-tone
+    BG_PALETTE[48 + 2] = RGB5(31, 31, 31); // Pure white snowcap
+    BG_PALETTE[48 + 3] = RGB5(5, 6, 8);    // Dark crag shadow
 
-    BG_PALETTE[64 + 0] = RGB5(22, 30, 18);
-    BG_PALETTE[64 + 1] = RGB5(6, 14, 30);
-    BG_PALETTE[64 + 2] = RGB5(28, 22, 4);
-    BG_PALETTE[64 + 3] = RGB5(2, 5, 14);
+    // Pal 4: Ocean Water (Deep Cobalt + Cyan Foam)
+    BG_PALETTE[64 + 0] = RGB5(2, 10, 24);  // Deep ocean blue
+    BG_PALETTE[64 + 1] = RGB5(6, 18, 30);  // Mid wave
+    BG_PALETTE[64 + 2] = RGB5(18, 29, 31); // Bright seafoam crest
+    BG_PALETTE[64 + 3] = RGB5(1, 5, 14);
 
-    BG_PALETTE[80 + 0] = RGB5(22, 30, 18);
-    BG_PALETTE[80 + 1] = RGB5(28, 5, 5);
-    BG_PALETTE[80 + 2] = RGB5(16, 2, 2);
-    BG_PALETTE[80 + 3] = RGB5(4, 2, 3);
+    // Pal 5: Player City (Royal Blue & Gold Keep on Meadow)
+    BG_PALETTE[80 + 0] = RGB5(16, 25, 10); // Meadow surround
+    BG_PALETTE[80 + 1] = RGB5(5, 13, 31);  // Royal Blue castle walls
+    BG_PALETTE[80 + 2] = RGB5(31, 26, 4);  // Bright Gold roofs & gate
+    BG_PALETTE[80 + 3] = RGB5(1, 2, 6);    // Black outline
 
-    BG_PALETTE[96 + 0] = RGB5(22, 30, 18);
-    BG_PALETTE[96 + 1] = RGB5(30, 25, 10);
-    BG_PALETTE[96 + 2] = RGB5(20, 14, 4);
-    BG_PALETTE[96 + 3] = RGB5(8, 5, 2);
+    // Pal 6: Enemy Citadel (Crimson & Obsidian Fortress on Meadow)
+    BG_PALETTE[96 + 0] = RGB5(16, 25, 10); // Meadow surround
+    BG_PALETTE[96 + 1] = RGB5(27, 4, 4);   // Crimson fortress walls
+    BG_PALETTE[96 + 2] = RGB5(31, 17, 5);  // Fiery orange brazier/gate
+    BG_PALETTE[96 + 3] = RGB5(2, 1, 2);    // Black outline
 
-    SPRITE_PALETTE[1] = RGB5(31, 28, 4);
-    SPRITE_PALETTE[2] = RGB5(26, 16, 0);
-    SPRITE_PALETTE[3] = RGB5(0, 0, 0);
+    // Pal 7: Ancient Ruins (Sunlit Sandstone Temple on Meadow)
+    BG_PALETTE[112 + 0] = RGB5(16, 25, 10); // Meadow surround
+    BG_PALETTE[112 + 1] = RGB5(25, 19, 7);  // Warm sandstone
+    BG_PALETTE[112 + 2] = RGB5(31, 29, 18); // Ivory marble highlights
+    BG_PALETTE[112 + 3] = RGB5(7, 5, 2);    // Dark outline
 
-    SPRITE_PALETTE[16 + 1] = RGB5(14, 24, 31);
-    SPRITE_PALETTE[16 + 2] = RGB5(4, 10, 28);
-    SPRITE_PALETTE[16 + 3] = RGB5(1, 3, 10);
+    // Sprite Palettes (color 0 is always transparent)
+    // Pal 0: Gold Selection Frame
+    SPRITE_PALETTE[1] = RGB5(28, 18, 0);
+    SPRITE_PALETTE[2] = RGB5(31, 30, 6);   // Bright gold
+    SPRITE_PALETTE[3] = RGB5(0, 0, 0);     // Pure black outline
 
-    SPRITE_PALETTE[32 + 1] = RGB5(31, 10, 8);
-    SPRITE_PALETTE[32 + 2] = RGB5(20, 2, 2);
-    SPRITE_PALETTE[32 + 3] = RGB5(4, 0, 0);
+    // Pal 1: Player Units (Sky Blue + White)
+    SPRITE_PALETTE[16 + 1] = RGB5(6, 16, 31);  // Cobalt tunic/armor
+    SPRITE_PALETTE[16 + 2] = RGB5(31, 31, 31); // Crisp white highlights
+    SPRITE_PALETTE[16 + 3] = RGB5(0, 0, 0);    // Pure black outline
 
+    // Pal 2: Enemy Units (Bright Crimson + Gold)
+    SPRITE_PALETTE[32 + 1] = RGB5(30, 5, 5);   // Crimson armor
+    SPRITE_PALETTE[32 + 2] = RGB5(31, 24, 6);  // Gold horns/axe edge
+    SPRITE_PALETTE[32 + 3] = RGB5(0, 0, 0);    // Pure black outline
+
+    // Load 48 Font glyphs (color 0 = dark navy banner, color 3 = crisp white text)
     for (g = 0; g < 48; g++) {
         for (row = 0; row < 8; row++) {
             uint8_t bits = font_1bpp[g][row];
             uint32_t packed = 0;
             for (col = 0; col < 8; col++) {
-                if ((bits >> (7 - col)) & 1) packed |= (3u << (col * 4));
+                uint32_t px = ((bits >> (7 - col)) & 1) ? 3u : 0u;
+                packed |= (px << (col * 4));
             }
             bg_vram[g * 8 + row] = packed;
         }
     }
 
-    for (t = 0; t < 32; t++) {
-        load_2bpp_to_4bpp(&bg_vram[(TILE_OFFSET + t) * 8], &bg_tiles_2bpp[t * 16]);
+    // Load 8 terrain 16x16 tiles (32 x 8x8 tiles starting at TILE_OFFSET)
+    for (t = 0; t < 8; t++) {
+        upload_16x16_art(bg_vram, TILE_OFFSET + t * 4, terrain_art[t]);
     }
 
-    for (t = 0; t < 20; t++) {
-        load_2bpp_to_4bpp(&obj_vram[t * 8], &spr_tiles_2bpp[t * 16]);
+    // Load 5 sprite 16x16 tiles (20 x 8x8 tiles starting at OBJ tile 0)
+    for (t = 0; t < 5; t++) {
+        upload_16x16_art(obj_vram, t * 4, sprite_art[t]);
     }
 
     for (t = 0; t < 128; t++) {
@@ -479,9 +539,9 @@ void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
     uint16_t base = TILE_OFFSET + (tile_id * 4);
     uint16_t pal = (uint16_t)terrain_pal[tile_id] << 12;
 
-    map[sy * 32 + sx]           = base | pal;
-    map[sy * 32 + (sx + 1)]     = (base + 1) | pal;
-    map[(sy + 1) * 32 + sx]     = (base + 2) | pal;
+    map[sy * 32 + sx]             = base | pal;
+    map[sy * 32 + (sx + 1)]       = (base + 1) | pal;
+    map[(sy + 1) * 32 + sx]       = (base + 2) | pal;
     map[(sy + 1) * 32 + (sx + 1)] = (base + 3) | pal;
 }
 
@@ -543,7 +603,6 @@ void update_sprites(void) {
             if (units[i].owner == 1) {
                 tile = units[i].type * 4;
             } else {
-                // Enemy Settler uses tile 4 (Settler sprite) in Red palette!
                 tile = (units[i].type == 1) ? 4 : 16;
             }
             uint16_t pal = (units[i].owner == 1) ? 1 : 2;
@@ -596,7 +655,7 @@ void draw_hud(void) {
     uint8_t ai_cities = count_cities(2);
     char line0[32];
 
-    sprintf(line0, "T%u P%u S%u AI:%u (%u,%u)     ", turn, prod, science, ai_cities, cur_x, cur_y);
+    sprintf(line0, "T%u P%u S%u AI:%u (%u,%u)        ", turn, prod, science, ai_cities, cur_x, cur_y);
     line0[30] = '\0';
     print_at(0, 0, line0);
 
@@ -646,7 +705,6 @@ void draw_tech_menu(void) {
     sprintf(buf, "SCIENCE: %u   TIER: %u/6", science, tech_unlocked);
     print_at(3, 2, buf);
 
-    // Show 4 visible techs at a time based on tech_scroll
     for (row_idx = 0; row_idx < 4; row_idx++) {
         t = tech_scroll + row_idx;
         if (t >= NUM_TECHS) break;
@@ -738,13 +796,12 @@ void spawn_unit(uint8_t owner, uint8_t type, uint8_t x, uint8_t y) {
     }
 }
 
-// Pick a good open land tile at least 4 tiles away from all existing cities
 uint8_t find_ai_city_site(uint8_t sx, uint8_t sy, uint8_t *out_x, uint8_t *out_y) {
     uint8_t x, y, c, best_dist = 99, found = 0;
     for (y = 1; y < MAP_H - 1; y++) {
         for (x = 1; x < MAP_W - 1; x++) {
             uint8_t t = world[y][x];
-            if (t != 1 && t != 2) continue; // Plains or Forest only
+            if (t != 1 && t != 2) continue;
             if (unit_at(x, y) != -1) continue;
 
             uint8_t too_close = 0;
@@ -770,7 +827,11 @@ uint8_t find_ai_city_site(uint8_t sx, uint8_t sy, uint8_t *out_x, uint8_t *out_y
 }
 
 void enter_map_mode(void) {
+    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(30);
+    uint16_t i;
     clear_hud_layer();
+    // Fill top 2 HUD rows with solid dark navy tiles so HUD text never overlaps map art
+    for (i = 0; i < 64; i++) hud_map[i] = 0;
     REG_DISPCNT = MODE_0 | BG0_ENABLE | BG1_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
     draw_map();
     update_camera();
@@ -835,7 +896,6 @@ void end_turn(void) {
     event_msg = 0;
     play_sfx(2);
 
-    // Player City Yields
     for (i = 0; i < MAX_CITIES; i++) {
         if (cities[i].active && cities[i].owner == 1) {
             uint8_t mtn_bonus = count_adj_terrain(cities[i].x, cities[i].y, 3) * 3;
@@ -846,7 +906,6 @@ void end_turn(void) {
         }
     }
 
-    // AI Economy: AI cities generate Production to train Settlers & Warlords
     uint8_t ai_city_count = count_cities(2);
     ai_prod += ai_city_count * (hard_mode ? 4 : 3);
 
@@ -859,7 +918,6 @@ void end_turn(void) {
                 units[i].hp++;
             }
         } else if (units[i].type == 1) {
-            // AI Settler Logic: Find valid site & found a new Enemy Citadel!
             uint8_t gx = 0, gy = 0;
             if (find_ai_city_site(units[i].x, units[i].y, &gx, &gy)) {
                 uint8_t nx = units[i].x;
@@ -874,7 +932,6 @@ void end_turn(void) {
                     units[i].y = ny;
                 }
 
-                // Check if current tile is valid to settle now
                 uint8_t t = world[units[i].y][units[i].x];
                 if (t == 1 || t == 2) {
                     uint8_t too_close = 0;
@@ -896,7 +953,6 @@ void end_turn(void) {
                 }
             }
         } else {
-            // AI Warlord Logic: Hunt nearest player city or unit
             uint8_t tx = 2, ty = 3, best_d = 99;
             for (c = 0; c < MAX_CITIES; c++) {
                 if (cities[c].active && cities[c].owner == 1) {
@@ -921,7 +977,6 @@ void end_turn(void) {
                 int8_t target = unit_at(nx, ny);
                 if (target != -1 && units[target].owner == 1) {
                     uint8_t dmg = ai_atk;
-                    // Masonry gives +1 defense inside player cities
                     if (world[ny][nx] == 5 && tech_unlocked >= 3 && dmg > 1) dmg--;
                     play_sfx(3);
                     if (units[target].hp <= dmg) units[target].active = 0;
@@ -946,7 +1001,6 @@ void end_turn(void) {
         }
     }
 
-    // AI City Production: Spawns AI Settlers (when < 5 AI cities) or Warlords
     uint8_t dummy_x, dummy_y;
     uint8_t can_expand = (count_cities(2) < 5 && count_units(2, 1) == 0 &&
                           find_ai_city_site(12, 7, &dummy_x, &dummy_y));
@@ -1081,7 +1135,7 @@ int main(void) {
                         uint8_t dist_y = iabs((int8_t)cur_y - (int8_t)u->y);
                         uint8_t max_dist = (dist_x > dist_y) ? dist_x : dist_y;
                         uint8_t atk = (tech_unlocked >= 4) ? 3 : 2;
-                        if (u->type == 3 && tech_unlocked >= 5) atk++; // Mathematics archer bonus
+                        if (u->type == 3 && tech_unlocked >= 5) atk++;
 
                         if (u->type == 3 && max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == 2) {
                             if (units[target_u].hp <= atk) units[target_u].active = 0;
@@ -1179,7 +1233,6 @@ int main(void) {
                         tech_unlocked++;
                         play_sfx(4);
 
-                        // Ironworking immediate unit HP boost
                         if (tech_unlocked == 4) {
                             for (i = 0; i < MAX_UNITS; i++) {
                                 if (units[i].active && units[i].owner == 1 && units[i].type > 1) {
@@ -1188,7 +1241,6 @@ int main(void) {
                                 }
                             }
                         }
-                        // Tech 6 triggers Science Victory!
                         if (tech_unlocked == NUM_TECHS) {
                             game_over = 3;
                             ui_mode = 0;
