@@ -18,6 +18,12 @@
 #define CIV_VIKINGS 2
 #define CIV_EGYPT   3
 
+// Unit Types: 1=Settler, 2=Warrior, 3=Archer, 4=Catapult
+#define UNIT_SETTLER  1
+#define UNIT_WARRIOR  2
+#define UNIT_ARCHER   3
+#define UNIT_CATAPULT 4
+
 const char *civ_names[NUM_CIVS] = {
     "ROME",
     "GREECE",
@@ -150,32 +156,44 @@ const char *terrain_art[8][16] = {
     }
 };
 
-// High-Contrast 16x16 Sprite Art
-const char *sprite_art[5][16] = {
+// High-Contrast 16x16 Sprite Art (6 entries: Cursor, Settler, Warrior, Archer, Catapult, Enemy Warlord)
+const char *sprite_art[6][16] = {
+    // 0: Selection Cursor
     {
         "333333....333333","322223....322223","323333....333323","323..........323",
         "323..........323","333..........333","................","................",
         "................","................","333..........333","323..........323",
         "323..........323","323333....333323","322223....322223","333333....333333"
     },
+    // 1: Settler
     {
         "......3333......",".....322223.....","....32222223....","....32211223....",
         "....32111123....","...3333333333...","..311111111113..","..312211112213..",
         "..311111111113..","..333333333333..","...3223..3223...","...3223..3223...",
         "....33....33....","................","................","................"
     },
+    // 2: Warrior
     {
         "......3333......",".....322223.....",".....313313.....","......3113......",
         "..33.311113.33..",".32233122133223.",".32133111133123.",".32133111133123.",
         "..33..3113..33..",".....313313.....",".....313313.....","....32233223....",
         "....333..333....","................","................","................"
     },
+    // 3: Archer
     {
         ".....3333.......","....322223..33..","....313313.323..",".....3113.323...",
         "....31111323....","...312211323....","...311111323....","....31111323....",
         ".....3113.323...","....313313.323..","....313313..33..","...32233223.....",
         "...333..333.....","................","................","................"
     },
+    // 4: Catapult (Siege Throwing Arm, Boulder Bucket & Heavy Wooden Wheels)
+    {
+        "..........3333..",".........322223.","........32211223",".......33333333.",
+        "......3113......",".....3113..33...","....3113..3113..","..3333333331133.",
+        ".311111111111113",".312211111122113",".333333333333333","..3223....3223..",
+        "..3213....3213..","...33......33...","................","................"
+    },
+    // 5: Enemy Warlord
     {
         "..33........33..",".323..3333..323.",".313.311113.313.","..333132231333..",
         "....31111113....",".33331211213333.","3222311111132223","3212311111132123",
@@ -229,7 +247,7 @@ const char *tech_descs[NUM_TECHS] = {
     "UNITS CROSS WATER TILES",
     "+2 PROD/TRN & CITY DEF",
     "+1 ATK & +1 HP ALL UNITS",
-    "+1 ARCHER ATK & +6 LIB",
+    "CATAPULT SIEGE & +6 LIB",
     "LAUNCH SPACE VICTORY!"
 };
 
@@ -455,7 +473,7 @@ void init_graphics(void) {
         upload_16x16_art(bg_vram, TILE_OFFSET + t * 4, terrain_art[t]);
     }
 
-    for (t = 0; t < 5; t++) {
+    for (t = 0; t < 6; t++) {
         upload_16x16_art(obj_vram, t * 4, sprite_art[t]);
     }
 
@@ -619,7 +637,9 @@ void update_sprites(void) {
             if (units[i].owner == 1) {
                 tile = units[i].type * 4;
             } else {
-                tile = (units[i].type == 1) ? 4 : 16;
+                if (units[i].type == UNIT_SETTLER) tile = 4;
+                else if (units[i].type == UNIT_CATAPULT) tile = 16;
+                else tile = 20; // Enemy Warlord sprite at index 5 (tile 20)
             }
             uint16_t pal = (units[i].owner == 1) ? 1 : 2;
             int16_t ux = ((int16_t)units[i].x - cam_x) * 16;
@@ -716,12 +736,13 @@ void draw_hud(void) {
         print_at(0, 1, vs_buf);
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
-        if (u->type == 1) print_at(0, 1, "SETTLER: A=MOVE  B=FOUND CITY ");
-        else if (u->type == 2) print_at(0, 1, "WARRIOR: A=MOVE/ATTACK  B=CNCL");
-        else print_at(0, 1, "ARCHER: RANGE 2  A=ATK  B=CNCL");
-    } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == 1) {
+        if (u->type == UNIT_SETTLER) print_at(0, 1, "SETTLER: A=MOVE  B=FOUND CITY ");
+        else if (u->type == UNIT_WARRIOR) print_at(0, 1, "WARRIOR: A=MOVE/ATTACK  B=CNCL");
+        else if (u->type == UNIT_ARCHER) print_at(0, 1, "ARCHER: RANGE 2  A=ATK  B=CNCL");
+        else print_at(0, 1, "CATAPULT: SIEGE RNG 2   B=CNCL");
+    } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == UNIT_SETTLER) {
         print_at(0, 1, "SETTLER: A=SELECT  B=NEW CITY ");
-    } else if (hover_u != -1 && units[hover_u].owner == 2 && units[hover_u].type == 1) {
+    } else if (hover_u != -1 && units[hover_u].owner == 2 && units[hover_u].type == UNIT_SETTLER) {
         print_at(0, 1, "ENEMY SETTLER! STOP IT!       ");
     } else if (world[cur_y][cur_x] == 5) {
         print_at(0, 1, "CITY: B=BUILD  SELECT=TECH    ");
@@ -768,35 +789,37 @@ void draw_city_menu(void) {
     uint8_t w_hp = 3 + ((tech_unlocked >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0);
     uint8_t w_atk = 2 + ((tech_unlocked >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0)
                       + ((player_civ == CIV_VIKINGS) ? 1 : 0);
+    uint8_t cat_atk = 4 + ((tech_unlocked >= 4) ? 1 : 0) + ((player_civ == CIV_VIKINGS) ? 1 : 0);
     char buf[48];
 
     clear_hud_layer();
     REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
 
-    sprintf(buf, "%s CITY PRODUCTION", civ_names[player_civ]);
-    print_at(4, 2, buf);
-    sprintf(buf, "AVAILABLE PRODUCTION: %u", prod);
-    print_at(4, 3, buf);
+    sprintf(buf, "%s CITY (PROD: %u)", civ_names[player_civ], prod);
+    print_at(3, 1, buf);
 
-    sprintf(buf, "%c1. WARRIOR (6P)", (menu_idx == 0) ? '>' : ' ');
-    print_at(4, 5, buf);
-    sprintf(buf, "MELEE HP:%u ATK:%u", w_hp, w_atk);
-    print_at(7, 6, buf);
+    sprintf(buf, "%c1. WARRIOR (6P) HP:%u ATK:%u", (menu_idx == 0) ? '>' : ' ', w_hp, w_atk);
+    print_at(2, 3, buf);
 
-    sprintf(buf, "%c2. ARCHER  (8P)", (menu_idx == 1) ? '>' : ' ');
-    print_at(4, 8, buf);
-    print_at(7, 9, (tech_unlocked >= 1) ? "RANGED 2-TILE ATTACK" : "REQUIRES ARCHERY TECH");
+    sprintf(buf, "%c2. ARCHER  (8P) %s", (menu_idx == 1) ? '>' : ' ',
+            (tech_unlocked >= 1) ? "RNG:2" : "[ARCHERY]");
+    print_at(2, 6, buf);
 
-    sprintf(buf, "%c3. SETTLER (%uP)", (menu_idx == 2) ? '>' : ' ', settler_cost);
-    print_at(4, 11, buf);
-    print_at(7, 12, "FOUNDS A NEW CITY");
+    sprintf(buf, "%c3. SETTLER (%uP) NEW CITY", (menu_idx == 2) ? '>' : ' ', settler_cost);
+    print_at(2, 9, buf);
 
-    sprintf(buf, "%c4. LIBRARY (8P) %s", (menu_idx == 3) ? '>' : ' ', has_lib ? "[BUILT]" : "");
-    print_at(4, 14, buf);
-    sprintf(buf, "+%u SCIENCE EVERY TURN!", lib_sci);
-    print_at(7, 15, buf);
+    sprintf(buf, "%c4. LIBRARY (8P) +%u SCI %s", (menu_idx == 3) ? '>' : ' ',
+            lib_sci, has_lib ? "[OK]" : "");
+    print_at(2, 12, buf);
 
-    print_at(4, 17, "A: BUILD        B: BACK TO MAP");
+    if (tech_unlocked >= 5) {
+        sprintf(buf, "%c5. CATAPULT(12P) SIEGE ATK:%u", (menu_idx == 4) ? '>' : ' ', cat_atk);
+    } else {
+        sprintf(buf, "%c5. CATAPULT(12P) [MATH TECH]", (menu_idx == 4) ? '>' : ' ');
+    }
+    print_at(2, 15, buf);
+
+    print_at(3, 18, "A: BUILD        B: BACK TO MAP");
 }
 
 uint8_t found_city(uint8_t owner, uint8_t x, uint8_t y) {
@@ -830,13 +853,15 @@ void spawn_unit(uint8_t owner, uint8_t type, uint8_t x, uint8_t y) {
             units[i].dest_y = y;
             if (owner == 1) {
                 uint8_t tech_bonus = (tech_unlocked >= 4) ? 1 : 0;
-                uint8_t rome_bonus = (player_civ == CIV_ROME && type == 2) ? 1 : 0;
-                if (type == 1) units[i].max_hp = 2;
-                else if (type == 2) units[i].max_hp = 3 + tech_bonus + rome_bonus;
+                uint8_t rome_bonus = (player_civ == CIV_ROME && type == UNIT_WARRIOR) ? 1 : 0;
+                if (type == UNIT_SETTLER) units[i].max_hp = 2;
+                else if (type == UNIT_WARRIOR) units[i].max_hp = 3 + tech_bonus + rome_bonus;
+                else if (type == UNIT_CATAPULT) units[i].max_hp = 3 + tech_bonus;
                 else units[i].max_hp = 2 + tech_bonus;
             } else {
-                uint8_t ai_rome_bonus = (ai_civ == CIV_ROME && type == 2) ? 1 : 0;
-                if (type == 1) units[i].max_hp = 2;
+                uint8_t ai_rome_bonus = (ai_civ == CIV_ROME && type == UNIT_WARRIOR) ? 1 : 0;
+                if (type == UNIT_SETTLER) units[i].max_hp = 2;
+                else if (type == UNIT_CATAPULT) units[i].max_hp = 3;
                 else units[i].max_hp = (hard_mode ? 3 : 2) + ai_rome_bonus;
             }
             units[i].hp = units[i].max_hp;
@@ -921,11 +946,11 @@ void start_new_game(uint8_t chosen_civ) {
 
     found_city(2, 13, 11);
     found_city(2, 12, 3);
-    spawn_unit(2, 2, 12, 10);
-    spawn_unit(2, 2, 11, 3);
+    spawn_unit(2, UNIT_WARRIOR, 12, 10);
+    spawn_unit(2, UNIT_WARRIOR, 11, 3);
 
-    spawn_unit(1, 1, 2, 3);
-    spawn_unit(1, 2, 3, 3);
+    spawn_unit(1, UNIT_SETTLER, 2, 3);
+    spawn_unit(1, UNIT_WARRIOR, 3, 3);
 
     play_sfx(4);
     enter_map_mode();
@@ -977,7 +1002,7 @@ void end_turn(void) {
             if (world[units[i].y][units[i].x] == 5 && units[i].hp < units[i].max_hp) {
                 units[i].hp++;
             }
-        } else if (units[i].type == 1) {
+        } else if (units[i].type == UNIT_SETTLER) {
             uint8_t gx = 0, gy = 0;
             if (find_ai_city_site(units[i].x, units[i].y, &gx, &gy)) {
                 uint8_t nx = units[i].x;
@@ -1069,7 +1094,7 @@ void end_turn(void) {
 
     uint8_t dummy_x, dummy_y;
     uint8_t ai_settler_cost = (ai_civ == CIV_EGYPT) ? 10 : 12;
-    uint8_t can_expand = (count_cities(2) < 5 && count_units(2, 1) == 0 &&
+    uint8_t can_expand = (count_cities(2) < 5 && count_units(2, UNIT_SETTLER) == 0 &&
                           find_ai_city_site(12, 7, &dummy_x, &dummy_y));
 
     if (can_expand && ai_prod >= ai_settler_cost) {
@@ -1077,7 +1102,7 @@ void end_turn(void) {
             if (cities[c].active && cities[c].owner == 2 && world[cities[c].y][cities[c].x] == 6) {
                 if (unit_at(cities[c].x, cities[c].y) == -1) {
                     ai_prod -= ai_settler_cost;
-                    spawn_unit(2, 1, cities[c].x, cities[c].y);
+                    spawn_unit(2, UNIT_SETTLER, cities[c].x, cities[c].y);
                     break;
                 }
             }
@@ -1087,7 +1112,7 @@ void end_turn(void) {
             if (cities[c].active && cities[c].owner == 2 && world[cities[c].y][cities[c].x] == 6) {
                 if (unit_at(cities[c].x, cities[c].y) == -1) {
                     ai_prod -= 8;
-                    spawn_unit(2, 2, cities[c].x, cities[c].y);
+                    spawn_unit(2, UNIT_WARRIOR, cities[c].x, cities[c].y);
                     break;
                 }
             }
@@ -1222,12 +1247,18 @@ int main(void) {
                         uint8_t dist_x = iabs((int8_t)cur_x - (int8_t)u->x);
                         uint8_t dist_y = iabs((int8_t)cur_y - (int8_t)u->y);
                         uint8_t max_dist = (dist_x > dist_y) ? dist_x : dist_y;
-                        uint8_t atk = (tech_unlocked >= 4) ? 3 : 2;
-                        if (u->type == 2 && player_civ == CIV_ROME) atk++;
-                        if (player_civ == CIV_VIKINGS && u->type > 1) atk++;
-                        if (u->type == 3 && tech_unlocked >= 5) atk++;
 
-                        if (u->type == 3 && max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == 2) {
+                        // Calculate Unit Attack Power
+                        uint8_t atk = (u->type == UNIT_CATAPULT) ? 4 : 2;
+                        if (tech_unlocked >= 4) atk++;
+                        if (u->type == UNIT_WARRIOR && player_civ == CIV_ROME) atk++;
+                        if (player_civ == CIV_VIKINGS && u->type > UNIT_SETTLER) atk++;
+                        // Catapults deal +1 bonus siege damage against Enemy Citadels
+                        if (u->type == UNIT_CATAPULT && world[cur_y][cur_x] == 6) atk++;
+
+                        // Ranged Attack (Archer or Catapult, Range 1-2)
+                        if ((u->type == UNIT_ARCHER || u->type == UNIT_CATAPULT) &&
+                            max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == 2) {
                             if (units[target_u].hp <= atk) units[target_u].active = 0;
                             else units[target_u].hp -= atk;
                             u->moves = 0;
@@ -1273,9 +1304,9 @@ int main(void) {
                     int8_t hover_u = unit_at(cur_x, cur_y);
                     int8_t settler_idx = -1;
 
-                    if (selected_unit != -1 && units[selected_unit].type == 1) {
+                    if (selected_unit != -1 && units[selected_unit].type == UNIT_SETTLER) {
                         settler_idx = selected_unit;
-                    } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == 1) {
+                    } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == UNIT_SETTLER) {
                         settler_idx = hover_u;
                     }
 
@@ -1325,7 +1356,7 @@ int main(void) {
 
                         if (tech_unlocked == 4) {
                             for (i = 0; i < MAX_UNITS; i++) {
-                                if (units[i].active && units[i].owner == 1 && units[i].type > 1) {
+                                if (units[i].active && units[i].owner == 1 && units[i].type > UNIT_SETTLER) {
                                     units[i].max_hp++;
                                     units[i].hp++;
                                 }
@@ -1351,26 +1382,29 @@ int main(void) {
 
                 if (pressed & KEY_UP) {
                     if (menu_idx > 0) menu_idx--;
-                    else menu_idx = 3;
+                    else menu_idx = 4;
                     play_sfx(1);
                 } else if (pressed & KEY_DOWN) {
-                    if (menu_idx < 3) menu_idx++;
+                    if (menu_idx < 4) menu_idx++;
                     else menu_idx = 0;
                     play_sfx(1);
                 }
 
                 if (pressed & KEY_A) {
                     if (menu_idx == 0 && prod >= 6 && unit_at(cur_x, cur_y) == -1) {
-                        prod -= 6; spawn_unit(1, 2, cur_x, cur_y);
+                        prod -= 6; spawn_unit(1, UNIT_WARRIOR, cur_x, cur_y);
                         play_sfx(4); ui_mode = 0;
                     } else if (menu_idx == 1 && tech_unlocked >= 1 && prod >= 8 && unit_at(cur_x, cur_y) == -1) {
-                        prod -= 8; spawn_unit(1, 3, cur_x, cur_y);
+                        prod -= 8; spawn_unit(1, UNIT_ARCHER, cur_x, cur_y);
                         play_sfx(4); ui_mode = 0;
                     } else if (menu_idx == 2 && prod >= settler_cost && unit_at(cur_x, cur_y) == -1) {
-                        prod -= settler_cost; spawn_unit(1, 1, cur_x, cur_y);
+                        prod -= settler_cost; spawn_unit(1, UNIT_SETTLER, cur_x, cur_y);
                         play_sfx(4); ui_mode = 0;
                     } else if (menu_idx == 3 && prod >= 8 && c_idx != -1 && !cities[c_idx].has_library) {
                         prod -= 8; cities[c_idx].has_library = 1;
+                        play_sfx(4); ui_mode = 0;
+                    } else if (menu_idx == 4 && tech_unlocked >= 5 && prod >= 12 && unit_at(cur_x, cur_y) == -1) {
+                        prod -= 12; spawn_unit(1, UNIT_CATAPULT, cur_x, cur_y);
                         play_sfx(4); ui_mode = 0;
                     }
                 }
