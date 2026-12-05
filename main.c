@@ -133,7 +133,6 @@ void update_sprites(void) {
         return;
     }
 
-    // Blinking cursor using two 8x16 sprites (left & right brackets)
     if ((anim_timer & 16) == 0) {
         set_sprite_tile(0, 0);
         set_sprite_prop(0, 0);
@@ -147,7 +146,6 @@ void update_sprites(void) {
         move_sprite(1, 0, 0);
     }
 
-    // Units use sprite slots 2..13
     for (i = 0; i < MAX_UNITS; i++) {
         if (units[i].active) {
             uint8_t tile = (units[i].owner == 1) ? (units[i].type * 2) : 8;
@@ -238,4 +236,255 @@ void draw_city_menu(void) {
 
     gotoxy(0, 8);
     printf("%c2.Archer  (8P)", (menu_idx==1)?'>':' ');
-    gotoxy(2, 
+    gotoxy(2, 9); printf("%s", (tech_unlocked>=1)?"Ranged 2-Tile Atk":"[Needs Archery]");
+
+    gotoxy(0, 11);
+    printf("%c3.Settler (10P)", (menu_idx==2)?'>':' ');
+    gotoxy(2, 12); printf("Founds a New City");
+
+    gotoxy(0, 16); printf("A:Build     B:Back");
+}
+
+void found_city(uint8_t owner, uint8_t x, uint8_t y) {
+    uint8_t i;
+    if (world[y][x] == 4) return;
+    for (i = 0; i < MAX_CITIES; i++) {
+        if (!cities[i].active) {
+            cities[i].active = 1;
+            cities[i].owner = owner;
+            cities[i].x = x;
+            cities[i].y = y;
+            world[y][x] = (owner == 1) ? 5 : 6;
+            break;
+        }
+    }
+}
+
+void spawn_unit(uint8_t owner, uint8_t type, uint8_t x, uint8_t y) {
+    uint8_t i;
+    for (i = 0; i < MAX_UNITS; i++) {
+        if (!units[i].active) {
+            units[i].active = 1;
+            units[i].owner = owner;
+            units[i].type = type;
+            units[i].x = x;
+            units[i].y = y;
+            units[i].moves = 1;
+            uint8_t bonus = (owner == 1 && tech_unlocked >= 3) ? 1 : 0;
+            if (type == 1) units[i].max_hp = 2;
+            else if (type == 2) units[i].max_hp = 3 + bonus;
+            else units[i].max_hp = 2 + bonus;
+            units[i].hp = units[i].max_hp;
+            break;
+        }
+    }
+}
+
+void end_turn(void) {
+    uint8_t i;
+    turn++;
+
+    for (i = 0; i < MAX_CITIES; i++) {
+        if (cities[i].active && cities[i].owner == 1) {
+            prod += 4;
+            science += 4;
+        }
+    }
+
+    for (i = 0; i < MAX_UNITS; i++) {
+        if (!units[i].active) continue;
+        units[i].moves = 1;
+
+        if (units[i].owner == 1) {
+            if (world[units[i].y][units[i].x] == 5 && units[i].hp < units[i].max_hp) {
+                units[i].hp++;
+            }
+        } else {
+            uint8_t tx = cities[0].active ? cities[0].x : 2;
+            uint8_t ty = cities[0].active ? cities[0].y : 2;
+            uint8_t nx = units[i].x;
+            uint8_t ny = units[i].y;
+
+            if (nx > tx) nx--;
+            else if (nx < tx) nx++;
+            else if (ny > ty) ny--;
+            else if (ny < ty) ny++;
+
+            if (world[ny][nx] != 4) {
+                int8_t target = unit_at(nx, ny);
+                if (target != -1 && units[target].owner == 1) {
+                    if (units[target].hp <= 2) units[target].active = 0;
+                    else units[target].hp -= 2;
+                } else if (target == -1) {
+                    units[i].x = nx;
+                    units[i].y = ny;
+                    if (world[ny][nx] == 5) game_over = 2;
+                }
+            }
+        }
+    }
+
+    if (turn % 4 == 0 && cities[1].active && unit_at(cities[1].x, cities[1].y) == -1) {
+        spawn_unit(2, 2, cities[1].x, cities[1].y);
+    }
+
+    selected_unit = -1;
+    draw_map();
+    draw_hud();
+    update_sprites();
+}
+
+void main(void) {
+    uint8_t prev_keys = 0;
+    uint8_t i;
+
+    SPRITES_8x16;
+    set_bkg_data(0, 28, bg_tiles);
+    set_sprite_data(0, 10, spr_tiles);
+
+    spawn_unit(1, 1, 2, 2);
+    spawn_unit(1, 2, 2, 3);
+    found_city(2, 7, 5);
+    spawn_unit(2, 2, 7, 4);
+
+    SHOW_BKG;
+    SHOW_SPRITES;
+
+    draw_map();
+    draw_hud();
+    update_sprites();
+
+    while (1) {
+        uint8_t keys = joypad();
+        uint8_t pressed = keys & ~prev_keys;
+        prev_keys = keys;
+        anim_timer++;
+
+        if (pressed && !game_over) {
+            if (ui_mode == 0) {
+                if ((pressed & J_LEFT) && cur_x > 0) cur_x--;
+                if ((pressed & J_RIGHT) && cur_x < MAP_W - 1) cur_x++;
+                if ((pressed & J_UP) && cur_y > 0) cur_y--;
+                if ((pressed & J_DOWN) && cur_y < MAP_H - 1) cur_y++;
+
+                if (pressed & J_SELECT) {
+                    ui_mode = 1;
+                    menu_idx = 0;
+                    update_sprites();
+                    draw_tech_menu();
+                } else if (pressed & J_A) {
+                    int8_t target_u = unit_at(cur_x, cur_y);
+                    if (selected_unit == -1) {
+                        if (target_u != -1 && units[target_u].owner == 1 && units[target_u].moves > 0) {
+                            selected_unit = target_u;
+                        }
+                    } else {
+                        Unit *u = &units[selected_unit];
+                        uint8_t dist_x = iabs((int8_t)cur_x - (int8_t)u->x);
+                        uint8_t dist_y = iabs((int8_t)cur_y - (int8_t)u->y);
+                        uint8_t max_dist = (dist_x > dist_y) ? dist_x : dist_y;
+                        uint8_t atk = (tech_unlocked >= 3) ? 3 : 2;
+
+                        if (u->type == 3 && max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == 2) {
+                            if (units[target_u].hp <= atk) units[target_u].active = 0;
+                            else units[target_u].hp -= atk;
+                            u->moves = 0;
+                        }
+                        else if (max_dist == 1) {
+                            uint8_t passable = (world[cur_y][cur_x] != 4 || tech_unlocked >= 2);
+                            if (passable) {
+                                if (target_u != -1 && units[target_u].owner == 2) {
+                                    if (units[target_u].hp <= atk) {
+                                        units[target_u].active = 0;
+                                        u->x = cur_x;
+                                        u->y = cur_y;
+                                    } else {
+                                        units[target_u].hp -= atk;
+                                        if (u->hp > 1) u->hp -= 1;
+                                    }
+                                    u->moves = 0;
+                                } else if (target_u == -1) {
+                                    u->x = cur_x;
+                                    u->y = cur_y;
+                                    u->moves = 0;
+                                    if (world[cur_y][cur_x] == 6) game_over = 1;
+                                }
+                            }
+                        }
+                        selected_unit = -1;
+                    }
+                    draw_hud();
+                } else if (pressed & J_B) {
+                    if (selected_unit != -1 && units[selected_unit].type == 1) {
+                        found_city(1, units[selected_unit].x, units[selected_unit].y);
+                        units[selected_unit].active = 0;
+                        selected_unit = -1;
+                        draw_map();
+                        draw_hud();
+                    } else if (world[cur_y][cur_x] == 5) {
+                        ui_mode = 2;
+                        menu_idx = 0;
+                        update_sprites();
+                        draw_city_menu();
+                    }
+                } else if (pressed & J_START) {
+                    end_turn();
+                } else {
+                    draw_hud();
+                }
+            }
+            else if (ui_mode == 1) {
+                if ((pressed & J_UP) && menu_idx > 0) menu_idx--;
+                if ((pressed & J_DOWN) && menu_idx < 3) menu_idx++;
+                if (pressed & J_A) {
+                    if (menu_idx == 0 && tech_unlocked == 0 && science >= 15) {
+                        science -= 15; tech_unlocked = 1;
+                    } else if (menu_idx == 1 && tech_unlocked == 1 && science >= 25) {
+                        science -= 25; tech_unlocked = 2;
+                    } else if (menu_idx == 2 && tech_unlocked == 2 && science >= 40) {
+                        science -= 40; tech_unlocked = 3;
+                        for (i = 0; i < MAX_UNITS; i++) {
+                            if (units[i].active && units[i].owner == 1 && units[i].type > 1) {
+                                units[i].max_hp++; units[i].hp++;
+                            }
+                        }
+                    } else if (menu_idx == 3 && tech_unlocked >= 3 && science >= 60) {
+                        science -= 60; game_over = 1;
+                    }
+                }
+                if (pressed & J_B) {
+                    ui_mode = 0;
+                    draw_map();
+                    draw_hud();
+                } else {
+                    draw_tech_menu();
+                }
+            }
+            else if (ui_mode == 2) {
+                if ((pressed & J_UP) && menu_idx > 0) menu_idx--;
+                if ((pressed & J_DOWN) && menu_idx < 2) menu_idx++;
+                if (pressed & J_A && unit_at(cur_x, cur_y) == -1) {
+                    if (menu_idx == 0 && prod >= 6) {
+                        prod -= 6; spawn_unit(1, 2, cur_x, cur_y);
+                        ui_mode = 0;
+                    } else if (menu_idx == 1 && tech_unlocked >= 1 && prod >= 8) {
+                        prod -= 8; spawn_unit(1, 3, cur_x, cur_y);
+                        ui_mode = 0;
+                    } else if (menu_idx == 2 && prod >= 10) {
+                        prod -= 10; spawn_unit(1, 1, cur_x, cur_y);
+                        ui_mode = 0;
+                    }
+                }
+                if (pressed & J_B || ui_mode == 0) {
+                    ui_mode = 0;
+                    draw_map();
+                    draw_hud();
+                } else {
+                    draw_city_menu();
+                }
+            }
+        }
+        if (ui_mode == 0) update_sprites();
+        vsync();
+    }
+}
