@@ -12,7 +12,6 @@
 #define MAX_CITIES 8
 #define TILE_OFFSET 128
 
-// Game Boy Color Palettes (4 RGB555 colors per palette)
 const palette_color_t bg_palettes[] = {
     // Palette 0: Text / HUD / Plains
     RGB_WHITE, RGB(22, 30, 18), RGB(10, 22, 10), RGB(3, 8, 4),
@@ -41,7 +40,6 @@ const palette_color_t spr_palettes[] = {
 
 const uint8_t terrain_pal[] = { 0, 0, 1, 2, 3, 4, 5, 6 };
 
-// 32 Background Tiles stored at VRAM indices 128..159
 const uint8_t bg_tiles[] = {
     // 0-3: Blank
     0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
@@ -92,7 +90,6 @@ const uint8_t bg_tiles[] = {
     0x70,0x50,0x70,0x50,0xF8,0xF8,0xFC,0x04, 0xFE,0x02,0x00,0x00,0x20,0x00,0x50,0x00
 };
 
-// 8x16 Double-Height Sprites
 const uint8_t spr_tiles[] = {
     // 0-1: Corner Bracket Cursor
     0xF0,0xF0,0x80,0x80,0x80,0x80,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
@@ -123,7 +120,6 @@ typedef struct {
     uint8_t active, owner, x, y, has_library;
 } City;
 
-// 16x16 World Map: West Continent, Central Island Chain, East AI Empire
 const uint8_t base_world[MAP_H][MAP_W] = {
     {4,4,4,1,7,2,3,4,4,3,3,2,1,7,4,4},
     {4,4,1,1,2,3,3,4,1,1,2,2,1,1,1,4},
@@ -162,6 +158,23 @@ uint8_t anim_timer = 0;
 uint8_t event_msg = 0;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
+
+// Write ASCII string directly to visible screen tiles (safe with scrolling)
+void print_at(uint8_t sx, uint8_t sy, const char *str) {
+    uint8_t vx = (cam_x * 2 + sx) & 31;
+    uint8_t vy = (cam_y * 2 + sy) & 31;
+    uint8_t zero = 0;
+    while (*str) {
+        uint8_t ch = (uint8_t)(*str++);
+        set_bkg_tiles(vx, vy, 1, 1, &ch);
+        if (_cpu == CGB_TYPE) {
+            VBK_REG = 1;
+            set_bkg_tiles(vx, vy, 1, 1, &zero);
+            VBK_REG = 0;
+        }
+        vx = (vx + 1) & 31;
+    }
+}
 
 int8_t unit_at(uint8_t x, uint8_t y) {
     uint8_t i;
@@ -207,64 +220,6 @@ void hide_all_sprites(void) {
     for (i = 0; i < 24; i++) move_sprite(i, 0, 0);
 }
 
-void update_camera(void) {
-    if (cur_x < 4) cam_x = 0;
-    else if (cur_x > MAP_W - 6) cam_x = MAP_W - VIEW_W;
-    else cam_x = cur_x - 4;
-
-    if (cur_y < 3) cam_y = 0;
-    else if (cur_y > MAP_H - 5) cam_y = MAP_H - VIEW_H;
-    else cam_y = cur_y - 3;
-
-    if (ui_mode == 0) {
-        // Scroll background so (cam_x, cam_y) appears just below the 16px Window HUD
-        move_bkg(cam_x * 16, (uint8_t)(cam_y * 16 - 16));
-    } else {
-        move_bkg(0, 0);
-    }
-}
-
-void update_sprites(void) {
-    uint8_t i;
-    if (ui_mode != 0) {
-        hide_all_sprites();
-        return;
-    }
-
-    // Cursor position relative to camera viewport
-    if ((anim_timer & 16) == 0) {
-        uint8_t sx = (cur_x - cam_x) * 16 + 8;
-        uint8_t sy = (cur_y - cam_y) * 16 + 32;
-        set_sprite_tile(0, 0);
-        set_sprite_prop(0, 0);
-        move_sprite(0, sx, sy);
-
-        set_sprite_tile(1, 0);
-        set_sprite_prop(1, S_FLIPX);
-        move_sprite(1, sx + 8, sy);
-    } else {
-        move_sprite(0, 0, 0);
-        move_sprite(1, 0, 0);
-    }
-
-    // Only show units inside the active 10x8 viewport
-    for (i = 0; i < MAX_UNITS; i++) {
-        if (units[i].active &&
-            units[i].x >= cam_x && units[i].x < cam_x + VIEW_W &&
-            units[i].y >= cam_y && units[i].y < cam_y + VIEW_H) {
-            uint8_t tile = (units[i].owner == 1) ? (units[i].type * 2) : 8;
-            uint8_t pal = (units[i].owner == 1) ? 1 : 2;
-            uint8_t ux = (units[i].x - cam_x) * 16 + 12;
-            uint8_t uy = (units[i].y - cam_y) * 16 + 32;
-            set_sprite_tile(i + 2, tile);
-            set_sprite_prop(i + 2, pal);
-            move_sprite(i + 2, ux, uy);
-        } else {
-            move_sprite(i + 2, 0, 0);
-        }
-    }
-}
-
 void set_tile_pal_2x2(uint8_t sx, uint8_t sy, uint8_t pal) {
     if (_cpu == CGB_TYPE) {
         VBK_REG = 1;
@@ -295,162 +250,209 @@ void draw_map(void) {
     }
 }
 
+void update_camera(void) {
+    if (cur_x < 4) cam_x = 0;
+    else if (cur_x > MAP_W - 6) cam_x = MAP_W - VIEW_W;
+    else cam_x = cur_x - 4;
+
+    if (cur_y < 4) cam_y = 0;
+    else if (cur_y > MAP_H - 5) cam_y = MAP_H - VIEW_H;
+    else cam_y = cur_y - 4;
+
+    if (ui_mode == 0) {
+        move_bkg(cam_x * 16, cam_y * 16);
+    } else {
+        cam_x = 0;
+        cam_y = 0;
+        move_bkg(0, 0);
+    }
+}
+
+void update_sprites(void) {
+    uint8_t i;
+    if (ui_mode != 0) {
+        hide_all_sprites();
+        return;
+    }
+
+    // Cursor position in viewport (row 0 is HUD, map starts at Y=16)
+    if ((anim_timer & 16) == 0 && cur_y > cam_y) {
+        uint8_t sx = (cur_x - cam_x) * 16 + 8;
+        uint8_t sy = (cur_y - cam_y) * 16 + 16;
+        set_sprite_tile(0, 0);
+        set_sprite_prop(0, 0);
+        move_sprite(0, sx, sy);
+
+        set_sprite_tile(1, 0);
+        set_sprite_prop(1, S_FLIPX);
+        move_sprite(1, sx + 8, sy);
+    } else {
+        move_sprite(0, 0, 0);
+        move_sprite(1, 0, 0);
+    }
+
+    for (i = 0; i < MAX_UNITS; i++) {
+        if (units[i].active &&
+            units[i].x >= cam_x && units[i].x < cam_x + VIEW_W &&
+            units[i].y > cam_y && units[i].y < cam_y + VIEW_H + 1) {
+            uint8_t tile = (units[i].owner == 1) ? (units[i].type * 2) : 8;
+            uint8_t pal = (units[i].owner == 1) ? 1 : 2;
+            uint8_t ux = (units[i].x - cam_x) * 16 + 12;
+            uint8_t uy = (units[i].y - cam_y) * 16 + 16;
+            set_sprite_tile(i + 2, tile);
+            set_sprite_prop(i + 2, pal);
+            move_sprite(i + 2, ux, uy);
+        } else {
+            move_sprite(i + 2, 0, 0);
+        }
+    }
+}
+
 void clear_screen(void) {
     uint8_t y, x;
+    uint8_t blank = 32;
     uint8_t zero = 0;
-    HIDE_WIN;
+    cam_x = 0;
+    cam_y = 0;
     move_bkg(0, 0);
-    if (_cpu == CGB_TYPE) {
-        VBK_REG = 1;
-        for (y = 0; y < 32; y++) {
-            for (x = 0; x < 32; x++) {
+    for (y = 0; y < 32; y++) {
+        for (x = 0; x < 32; x++) {
+            set_bkg_tiles(x, y, 1, 1, &blank);
+            if (_cpu == CGB_TYPE) {
+                VBK_REG = 1;
                 set_bkg_tiles(x, y, 1, 1, &zero);
+                VBK_REG = 0;
             }
         }
-        VBK_REG = 0;
-    }
-    for (y = 0; y < 18; y++) {
-        gotoxy(0, y);
-        printf("                    ");
     }
 }
 
 void draw_title_screen(void) {
     clear_screen();
-    gotoxy(1, 1); printf("==================");
-    gotoxy(1, 2); printf("*   POCKET CIV   *");
-    gotoxy(1, 3); printf("==================");
+    print_at(1, 1, "==================");
+    print_at(1, 2, "*   POCKET CIV   *");
+    print_at(1, 3, "==================");
 
     draw_meta_tile(3, 3, 5);
     draw_meta_tile(5, 7, 5);
     draw_meta_tile(7, 11, 5);
     draw_meta_tile(6, 15, 5);
 
-    gotoxy(3, 9);
-    printf("%c START GAME", (menu_idx == 0) ? '>' : ' ');
+    print_at(3, 9,  (menu_idx == 0) ? "> START GAME" : "  START GAME");
+    print_at(3, 11, (menu_idx == 1) ? (hard_mode ? "> MODE: HARD  " : "> MODE: NORMAL")
+                                    : (hard_mode ? "  MODE: HARD  " : "  MODE: NORMAL"));
+    print_at(3, 13, (menu_idx == 2) ? "> HOW TO PLAY" : "  HOW TO PLAY");
 
-    gotoxy(3, 11);
-    printf("%c MODE: %s", (menu_idx == 1) ? '>' : ' ', hard_mode ? "HARD  " : "NORMAL");
-
-    gotoxy(3, 13);
-    printf("%c HOW TO PLAY", (menu_idx == 2) ? '>' : ' ');
-
-    gotoxy(1, 16);
-    printf("16x16 GBC EDITION");
+    print_at(1, 16, "16x16 GBC EDITION");
 }
 
 void draw_help_screen(void) {
     clear_screen();
-    gotoxy(0, 1); printf("=== HOW TO PLAY ===");
-    gotoxy(0, 3); printf("A: Select / Move");
-    gotoxy(0, 4); printf("B on Settler: City");
-    gotoxy(0, 5); printf("B on City: Build");
-    gotoxy(0, 6); printf("SEL: Tech Tree");
-    gotoxy(0, 7); printf("START: End Turn");
+    print_at(0, 1,  "=== HOW TO PLAY ===");
+    print_at(0, 3,  "A: Select / Move");
+    print_at(0, 4,  "B on Settler: City");
+    print_at(0, 5,  "B on City: Build");
+    print_at(0, 6,  "SEL: Tech Tree");
+    print_at(0, 7,  "START: End Turn");
 
-    gotoxy(0, 9);  printf("-TIPS-");
-    gotoxy(0, 10); printf("16x16 World Scrolls");
-    gotoxy(0, 11); printf("Sailing crosses Sea");
-    gotoxy(0, 12); printf("Capture AI Citadel");
-    gotoxy(0, 13); printf("or reach Tech 3!");
+    print_at(0, 9,  "-TIPS-");
+    print_at(0, 10, "16x16 World Scrolls");
+    print_at(0, 11, "Sailing crosses Sea");
+    print_at(0, 12, "Capture AI Citadel");
+    print_at(0, 13, "or reach Tech 3!");
 
-    gotoxy(0, 16); printf("B: Back to Title");
+    print_at(0, 16, "B: Back to Title");
 }
 
 void draw_hud(void) {
     int8_t hover_u = unit_at(cur_x, cur_y);
-    char line0[21];
-    char line1[21];
-    uint8_t i;
-
-    SHOW_WIN;
-    move_win(7, 0);
+    char line0[22];
 
     sprintf(line0, "T%u P%u S%u (%u,%u)     ", turn, prod, science, cur_x, cur_y);
+    line0[20] = '\0';
+    print_at(0, 0, line0);
 
     if (game_over == 1) {
-        sprintf(line1, "VICTORY! PRESS START");
+        print_at(0, 1, "VICTORY! PRESS START");
     } else if (game_over == 2) {
-        sprintf(line1, "DEFEAT!  PRESS START");
+        print_at(0, 1, "DEFEAT!  PRESS START");
     } else if (event_msg == 1) {
-        sprintf(line1, "RUINS! +10S +5P!    ");
+        print_at(0, 1, "RUINS! +10S +5P!    ");
     } else if (event_msg == 2) {
-        sprintf(line1, "CITY FOUNDED!       ");
+        print_at(0, 1, "CITY FOUNDED!       ");
     } else if (event_msg == 3) {
-        sprintf(line1, "OUTPOST CAPTURED!   ");
+        print_at(0, 1, "OUTPOST CAPTURED!   ");
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
-        if (u->type == 1) sprintf(line1, "SETTLER: A=Mv B=City");
-        else if (u->type == 2) sprintf(line1, "WARRIOR: A=Mv/At B=X");
-        else sprintf(line1, "ARCHER: Rng2 A=At   ");
+        if (u->type == 1) print_at(0, 1, "SETTLER: A=Mv B=City");
+        else if (u->type == 2) print_at(0, 1, "WARRIOR: A=Mv/At B=X");
+        else print_at(0, 1, "ARCHER: Rng2 A=At   ");
     } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == 1) {
-        sprintf(line1, "SETTLER: A=Sel B=Cty");
+        print_at(0, 1, "SETTLER: A=Sel B=Cty");
     } else if (world[cur_y][cur_x] == 5) {
-        sprintf(line1, "CITY: B=Build SEL=Tc");
+        print_at(0, 1, "CITY: B=Build SEL=Tc");
     } else if (world[cur_y][cur_x] == 7) {
-        sprintf(line1, "RUINS: Move for +10S");
+        print_at(0, 1, "RUINS: Move for +10S");
     } else if (world[cur_y][cur_x] == 3) {
-        sprintf(line1, "MTN: +3 Sci if next ");
+        print_at(0, 1, "MTN: +3 Sci if next ");
     } else {
-        sprintf(line1, "A:Sel SEL:Tech ST:En");
-    }
-
-    for (i = 0; i < 20; i++) {
-        uint8_t c0 = (uint8_t)line0[i];
-        uint8_t c1 = (uint8_t)line1[i];
-        set_win_tiles(i, 0, 1, 1, &c0);
-        set_win_tiles(i, 1, 1, 1, &c1);
+        print_at(0, 1, "A:Sel SEL:Tech ST:En");
     }
 }
 
 void draw_tech_menu(void) {
+    char buf[22];
     clear_screen();
-    gotoxy(0, 1); printf("=== TECH TREE ===");
-    gotoxy(0, 2); printf("Science: %u", science);
+    print_at(0, 1, "=== TECH TREE ===");
+    sprintf(buf, "Science: %u", science);
+    print_at(0, 2, buf);
 
-    gotoxy(0, 4);
-    printf("%c1.Archery (15S) %s", (menu_idx==0)?'>':' ', (tech_unlocked>=1)?"[OK]":"");
-    gotoxy(2, 5); printf("Unlocks Ranged Archr");
+    sprintf(buf, "%c1.Archery (15S) %s", (menu_idx==0)?'>':' ', (tech_unlocked>=1)?"[OK]":"");
+    print_at(0, 4, buf);
+    print_at(2, 5, "Unlocks Ranged Archr");
 
-    gotoxy(0, 7);
-    printf("%c2.Sailing (25S) %s", (menu_idx==1)?'>':' ', (tech_unlocked>=2)?"[OK]":"");
-    gotoxy(2, 8); printf("Units cross Water");
+    sprintf(buf, "%c2.Sailing (25S) %s", (menu_idx==1)?'>':' ', (tech_unlocked>=2)?"[OK]":"");
+    print_at(0, 7, buf);
+    print_at(2, 8, "Units cross Water");
 
-    gotoxy(0, 10);
-    printf("%c3.IronWrk (40S) %s", (menu_idx==2)?'>':' ', (tech_unlocked>=3)?"[OK]":"");
-    gotoxy(2, 11); printf("+1 ATK/HP + Sci Win");
+    sprintf(buf, "%c3.IronWrk (40S) %s", (menu_idx==2)?'>':' ', (tech_unlocked>=3)?"[OK]":"");
+    print_at(0, 10, buf);
+    print_at(2, 11, "+1 ATK/HP + Sci Win");
 
-    gotoxy(0, 13);
-    printf("%c4.Sci Victory (60S)", (menu_idx==3)?'>':' ');
+    sprintf(buf, "%c4.Sci Victory (60S)", (menu_idx==3)?'>':' ');
+    print_at(0, 13, buf);
 
-    gotoxy(0, 16); printf("A:Research  B:Back");
+    print_at(0, 16, "A:Research  B:Back");
 }
 
 void draw_city_menu(void) {
     int8_t c_idx = city_at(cur_x, cur_y);
     uint8_t has_lib = (c_idx != -1) ? cities[c_idx].has_library : 0;
+    char buf[22];
 
     clear_screen();
-    gotoxy(0, 1); printf("== CITY PRODUCTION ==");
-    gotoxy(0, 2); printf("Production: %u", prod);
+    print_at(0, 1, "== CITY PRODUCTION ==");
+    sprintf(buf, "Production: %u", prod);
+    print_at(0, 2, buf);
 
-    gotoxy(0, 4);
-    printf("%c1.Warrior (6P)", (menu_idx==0)?'>':' ');
-    gotoxy(2, 5); printf("Melee HP:%u ATK:%u", (tech_unlocked>=3)?4:3, (tech_unlocked>=3)?3:2);
+    sprintf(buf, "%c1.Warrior (6P)", (menu_idx==0)?'>':' ');
+    print_at(0, 4, buf);
+    sprintf(buf, "Melee HP:%u ATK:%u", (tech_unlocked>=3)?4:3, (tech_unlocked>=3)?3:2);
+    print_at(2, 5, buf);
 
-    gotoxy(0, 7);
-    printf("%c2.Archer  (8P)", (menu_idx==1)?'>':' ');
-    gotoxy(2, 8); printf("%s", (tech_unlocked>=1)?"Ranged 2-Tile Atk":"[Needs Archery]");
+    sprintf(buf, "%c2.Archer  (8P)", (menu_idx==1)?'>':' ');
+    print_at(0, 7, buf);
+    print_at(2, 8, (tech_unlocked>=1)?"Ranged 2-Tile Atk":"[Needs Archery]");
 
-    gotoxy(0, 10);
-    printf("%c3.Settler (10P)", (menu_idx==2)?'>':' ');
-    gotoxy(2, 11); printf("Founds a New City");
+    sprintf(buf, "%c3.Settler (10P)", (menu_idx==2)?'>':' ');
+    print_at(0, 10, buf);
+    print_at(2, 11, "Founds a New City");
 
-    gotoxy(0, 13);
-    printf("%c4.Library (8P) %s", (menu_idx==3)?'>':' ', has_lib ? "[OK]" : "");
-    gotoxy(2, 14); printf("+4 Science/Turn!");
+    sprintf(buf, "%c4.Library (8P) %s", (menu_idx==3)?'>':' ', has_lib ? "[OK]" : "");
+    print_at(0, 13, buf);
+    print_at(2, 14, "+4 Science/Turn!");
 
-    gotoxy(0, 16); printf("A:Build     B:Back");
+    print_at(0, 16, "A:Build     B:Back");
 }
 
 uint8_t found_city(uint8_t owner, uint8_t x, uint8_t y) {
@@ -515,13 +517,11 @@ void start_new_game(void) {
     event_msg = 0;
     ui_mode = 0;
 
-    // Eastern AI Empire (Capital + Western Outpost)
     found_city(2, 13, 11);
     found_city(2, 12, 3);
     spawn_unit(2, 2, 12, 10);
     spawn_unit(2, 2, 11, 3);
 
-    // Player Starting Units on Western Continent
     spawn_unit(1, 1, 2, 3);
     spawn_unit(1, 2, 3, 3);
 
@@ -623,6 +623,7 @@ void end_turn(void) {
     }
 
     selected_unit = -1;
+    draw_map();
     draw_hud();
     update_sprites();
 }
@@ -692,10 +693,11 @@ void main(void) {
                 event_msg = 0;
                 if ((pressed & J_LEFT) && cur_x > 0) cur_x--;
                 if ((pressed & J_RIGHT) && cur_x < MAP_W - 1) cur_x++;
-                if ((pressed & J_UP) && cur_y > 0) cur_y--;
+                if ((pressed & J_UP) && cur_y > 1) cur_y--;
                 if ((pressed & J_DOWN) && cur_y < MAP_H - 1) cur_y++;
 
                 update_camera();
+                draw_map();
 
                 if (pressed & J_SELECT) {
                     ui_mode = 1;
