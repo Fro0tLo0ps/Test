@@ -677,7 +677,6 @@ void draw_civ_select_screen(void) {
         print_at(5, y + 1, civ_bonus1[c]);
     }
 
-    // Highlight second bonus of currently highlighted Civ
     sprintf(buf, "BONUS 2: %s", civ_bonus2[menu_idx]);
     print_at(2, 16, buf);
     print_at(2, 18, "A:PLAY AS CIV   B:BACK TO MENU");
@@ -928,7 +927,7 @@ void start_new_game(uint8_t chosen_civ) {
     prod = (player_civ == CIV_VIKINGS) ? 10 : 6;
     science = 4;
     ai_prod = (ai_civ == CIV_VIKINGS) ? 8 : 4;
-    tech_unlocked = (player_civ == CIV_VIKINGS) ? 2 : 0; // Vikings start with Archery + Sailing unlocked!
+    tech_unlocked = (player_civ == CIV_VIKINGS) ? 2 : 0; // Vikings start with Archery + Sailing unlocked
     tech_scroll = 0;
     game_over = 0;
     event_msg = 5; // Show "<PLAYER CIV> VS <AI CIV>!" banner on Turn 1
@@ -1152,7 +1151,6 @@ int main(void) {
                     draw_title_screen();
                 } else if (pressed & (KEY_A | KEY_START)) {
                     if (menu_idx == 0) {
-                        // Go to Civilization Selection Screen
                         ui_mode = 5;
                         menu_idx = player_civ;
                         play_sfx(2);
@@ -1355,7 +1353,7 @@ int main(void) {
                         }
                     }
                 }
-                if (pressed & KEY_B || ui_mode == 0) {
+                if ((pressed & KEY_B) || ui_mode == 0) {
                     ui_mode = 0;
                     play_sfx(1);
                     enter_map_mode();
@@ -1366,8 +1364,17 @@ int main(void) {
             else if (ui_mode == 2) {
                 int8_t c_idx = city_at(cur_x, cur_y);
                 uint8_t settler_cost = (player_civ == CIV_EGYPT) ? 8 : 10;
-                if ((pressed & KEY_UP) && menu_idx > 0) { menu_idx--; play_sfx(1); }
-                if ((pressed & KEY_DOWN) && menu_idx < 3) { menu_idx++; play_sfx(1); }
+
+                if (pressed & KEY_UP) {
+                    if (menu_idx > 0) menu_idx--;
+                    else menu_idx = 3;
+                    play_sfx(1);
+                } else if (pressed & KEY_DOWN) {
+                    if (menu_idx < 3) menu_idx++;
+                    else menu_idx = 0;
+                    play_sfx(1);
+                }
+
                 if (pressed & KEY_A) {
                     if (menu_idx == 0 && prod >= 6 && unit_at(cur_x, cur_y) == -1) {
                         prod -= 6; spawn_unit(1, 2, cur_x, cur_y);
@@ -1383,7 +1390,8 @@ int main(void) {
                         play_sfx(4); ui_mode = 0;
                     }
                 }
-                if (pressed & KEY_B || ui_mode == 0) {
+
+                if ((pressed & KEY_B) || ui_mode == 0) {
                     ui_mode = 0;
                     play_sfx(1);
                     enter_map_mode();
