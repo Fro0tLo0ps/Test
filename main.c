@@ -159,12 +159,14 @@ uint8_t event_msg = 0;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
 
+// font_ibm maps ASCII codes shifted by -32 (space=0, '0'=16, 'A'=33)
 void print_at(uint8_t sx, uint8_t sy, const char *str) {
     uint8_t vx = (cam_x * 2 + sx) & 31;
     uint8_t vy = (cam_y * 2 + sy) & 31;
     uint8_t zero = 0;
     while (*str) {
-        uint8_t ch = (uint8_t)(*str++);
+        uint8_t raw = (uint8_t)(*str++);
+        uint8_t ch = (raw >= 32) ? (raw - 32) : 0;
         set_bkg_tiles(vx, vy, 1, 1, &ch);
         if (_cpu == CGB_TYPE) {
             VBK_REG = 1;
@@ -308,8 +310,7 @@ void update_sprites(void) {
 
 void clear_screen(void) {
     uint8_t y, x;
-    uint8_t blank = 32;
-    uint8_t zero = 0;
+    uint8_t blank = 0; // Tile 0 is space in font_ibm
     cam_x = 0;
     cam_y = 0;
     move_bkg(0, 0);
@@ -318,7 +319,7 @@ void clear_screen(void) {
             set_bkg_tiles(x, y, 1, 1, &blank);
             if (_cpu == CGB_TYPE) {
                 VBK_REG = 1;
-                set_bkg_tiles(x, y, 1, 1, &zero);
+                set_bkg_tiles(x, y, 1, 1, &blank);
                 VBK_REG = 0;
             }
         }
@@ -341,25 +342,25 @@ void draw_title_screen(void) {
                                     : (hard_mode ? "  MODE: HARD  " : "  MODE: NORMAL"));
     print_at(3, 13, (menu_idx == 2) ? "> HOW TO PLAY" : "  HOW TO PLAY");
 
-    print_at(1, 16, "16x16 GBC EDITION");
+    print_at(1, 16, "16X16 GBC EDITION");
 }
 
 void draw_help_screen(void) {
     clear_screen();
     print_at(0, 1,  "=== HOW TO PLAY ===");
-    print_at(0, 3,  "A: Select / Move");
-    print_at(0, 4,  "B on Settler: City");
-    print_at(0, 5,  "B on City: Build");
-    print_at(0, 6,  "SEL: Tech Tree");
-    print_at(0, 7,  "START: End Turn");
+    print_at(0, 3,  "A: SELECT / MOVE");
+    print_at(0, 4,  "B ON SETTLER: CITY");
+    print_at(0, 5,  "B ON CITY: BUILD");
+    print_at(0, 6,  "SEL: TECH TREE");
+    print_at(0, 7,  "START: END TURN");
 
     print_at(0, 9,  "-TIPS-");
-    print_at(0, 10, "16x16 World Scrolls");
-    print_at(0, 11, "Sailing crosses Sea");
-    print_at(0, 12, "Capture AI Citadel");
-    print_at(0, 13, "or reach Tech 3!");
+    print_at(0, 10, "16X16 WORLD SCROLLS");
+    print_at(0, 11, "SAILING CROSSES SEA");
+    print_at(0, 12, "CAPTURE AI CITADEL");
+    print_at(0, 13, "OR REACH TECH 3!");
 
-    print_at(0, 16, "B: Back to Title");
+    print_at(0, 16, "B: BACK TO TITLE");
 }
 
 void draw_hud(void) {
@@ -382,19 +383,19 @@ void draw_hud(void) {
         print_at(0, 1, "OUTPOST CAPTURED!   ");
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
-        if (u->type == 1) print_at(0, 1, "SETTLER: A=Mv B=City");
-        else if (u->type == 2) print_at(0, 1, "WARRIOR: A=Mv/At B=X");
-        else print_at(0, 1, "ARCHER: Rng2 A=At   ");
+        if (u->type == 1) print_at(0, 1, "SETTLER: A=MV B=CITY");
+        else if (u->type == 2) print_at(0, 1, "WARRIOR: A=MV/AT B=X");
+        else print_at(0, 1, "ARCHER: RNG2 A=AT   ");
     } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == 1) {
-        print_at(0, 1, "SETTLER: A=Sel B=Cty");
+        print_at(0, 1, "SETTLER: A=SEL B=CTY");
     } else if (world[cur_y][cur_x] == 5) {
-        print_at(0, 1, "CITY: B=Build SEL=Tc");
+        print_at(0, 1, "CITY: B=BUILD SEL=TC");
     } else if (world[cur_y][cur_x] == 7) {
-        print_at(0, 1, "RUINS: Move for +10S");
+        print_at(0, 1, "RUINS: MOVE FOR +10S");
     } else if (world[cur_y][cur_x] == 3) {
-        print_at(0, 1, "MTN: +3 Sci if next ");
+        print_at(0, 1, "MTN: +3 SCI IF NEXT ");
     } else {
-        print_at(0, 1, "A:Sel SEL:Tech ST:En");
+        print_at(0, 1, "A:SEL SEL:TECH ST:EN");
     }
 }
 
@@ -402,25 +403,25 @@ void draw_tech_menu(void) {
     char buf[22];
     clear_screen();
     print_at(0, 1, "=== TECH TREE ===");
-    sprintf(buf, "Science: %u", science);
+    sprintf(buf, "SCIENCE: %u", science);
     print_at(0, 2, buf);
 
-    sprintf(buf, "%c1.Archery (15S) %s", (menu_idx==0)?'>':' ', (tech_unlocked>=1)?"[OK]":"");
+    sprintf(buf, "%c1.ARCHERY (15S) %s", (menu_idx==0)?'>':' ', (tech_unlocked>=1)?"[OK]":"");
     print_at(0, 4, buf);
-    print_at(2, 5, "Unlocks Ranged Archr");
+    print_at(2, 5, "UNLOCKS RANGED ARCHR");
 
-    sprintf(buf, "%c2.Sailing (25S) %s", (menu_idx==1)?'>':' ', (tech_unlocked>=2)?"[OK]":"");
+    sprintf(buf, "%c2.SAILING (25S) %s", (menu_idx==1)?'>':' ', (tech_unlocked>=2)?"[OK]":"");
     print_at(0, 7, buf);
-    print_at(2, 8, "Units cross Water");
+    print_at(2, 8, "UNITS CROSS WATER");
 
-    sprintf(buf, "%c3.IronWrk (40S) %s", (menu_idx==2)?'>':' ', (tech_unlocked>=3)?"[OK]":"");
+    sprintf(buf, "%c3.IRONWRK (40S) %s", (menu_idx==2)?'>':' ', (tech_unlocked>=3)?"[OK]":"");
     print_at(0, 10, buf);
-    print_at(2, 11, "+1 ATK/HP + Sci Win");
+    print_at(2, 11, "+1 ATK/HP + SCI WIN");
 
-    sprintf(buf, "%c4.Sci Victory (60S)", (menu_idx==3)?'>':' ');
+    sprintf(buf, "%c4.SCI VICTORY (60S)", (menu_idx==3)?'>':' ');
     print_at(0, 13, buf);
 
-    print_at(0, 16, "A:Research  B:Back");
+    print_at(0, 16, "A:RESEARCH  B:BACK");
 }
 
 void draw_city_menu(void) {
@@ -430,27 +431,27 @@ void draw_city_menu(void) {
 
     clear_screen();
     print_at(0, 1, "== CITY PRODUCTION ==");
-    sprintf(buf, "Production: %u", prod);
+    sprintf(buf, "PRODUCTION: %u", prod);
     print_at(0, 2, buf);
 
-    sprintf(buf, "%c1.Warrior (6P)", (menu_idx==0)?'>':' ');
+    sprintf(buf, "%c1.WARRIOR (6P)", (menu_idx==0)?'>':' ');
     print_at(0, 4, buf);
-    sprintf(buf, "Melee HP:%u ATK:%u", (tech_unlocked>=3)?4:3, (tech_unlocked>=3)?3:2);
+    sprintf(buf, "MELEE HP:%u ATK:%u", (tech_unlocked>=3)?4:3, (tech_unlocked>=3)?3:2);
     print_at(2, 5, buf);
 
-    sprintf(buf, "%c2.Archer  (8P)", (menu_idx==1)?'>':' ');
+    sprintf(buf, "%c2.ARCHER  (8P)", (menu_idx==1)?'>':' ');
     print_at(0, 7, buf);
-    print_at(2, 8, (tech_unlocked>=1)?"Ranged 2-Tile Atk":"[Needs Archery]");
+    print_at(2, 8, (tech_unlocked>=1)?"RANGED 2-TILE ATK":"[NEEDS ARCHERY]");
 
-    sprintf(buf, "%c3.Settler (10P)", (menu_idx==2)?'>':' ');
+    sprintf(buf, "%c3.SETTLER (10P)", (menu_idx==2)?'>':' ');
     print_at(0, 10, buf);
-    print_at(2, 11, "Founds a New City");
+    print_at(2, 11, "FOUNDS A NEW CITY");
 
-    sprintf(buf, "%c4.Library (8P) %s", (menu_idx==3)?'>':' ', has_lib ? "[OK]" : "");
+    sprintf(buf, "%c4.LIBRARY (8P) %s", (menu_idx==3)?'>':' ', has_lib ? "[OK]" : "");
     print_at(0, 13, buf);
-    print_at(2, 14, "+4 Science/Turn!");
+    print_at(2, 14, "+4 SCIENCE/TURN!");
 
-    print_at(0, 16, "A:Build     B:Back");
+    print_at(0, 16, "A:BUILD     B:BACK");
 }
 
 uint8_t found_city(uint8_t owner, uint8_t x, uint8_t y) {
@@ -630,7 +631,6 @@ void main(void) {
     uint8_t prev_keys = 0;
     uint8_t i;
 
-    // Explicitly load the GBDK ASCII font into VRAM tiles 0..127
     font_init();
     font_load(font_ibm);
 
