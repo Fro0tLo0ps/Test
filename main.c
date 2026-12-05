@@ -100,56 +100,48 @@ const uint8_t font_1bpp[48][8] = {
 
 // High-Contrast 16x16 ASCII Pixel Art
 const char *terrain_art[8][16] = {
-    // 0: Solid HUD Dark Banner
     {
         "................","................","................","................",
         "................","................","................","................",
         "................","................","................","................",
         "................","................","................","................"
     },
-    // 1: Plains
     {
         "1...............","................","....2...........","...121..........",
         "................","................","............2...","...........121..",
         "................","................","..2.............",".121............",
         "................","................","..........2.....",".........121...."
     },
-    // 2: Forest
     {
         "....3......3....","...323....323...","..32123..32123..",".32111233211123.",
         "3211111221111123",".333333..333333.","...33......33...","...33..33..33...",
         "......3223......",".....321123.....","....32111123....","...3211111123...",
         "..321111111123..","...3333333333...","......3333......","......3333......"
     },
-    // 3: Mountain
     {
         ".......33.......","......3223......",".....322223.....","....32211223....",
         "...3211331123...","..311133331113..",".31113333331113.","3111333333331113",
         "...33......33...","..3223....3223..",".321123..321123.","3113311331133113",
         "1133331113333111","1333333133333311","3333333333333333","3333333333333333"
     },
-    // 4: Water
     {
         "................","..222......222..",".21112....21112.","................",
         "................","......2222......",".....211112.....","................",
         "................",".2222......2222.","211112....21112.","................",
         "................",".....222222.....","....21111112....","................"
     },
-    // 5: Player City
     {
         "......3223......","......3223......","..33..3113..33..",".3223.3113.3223.",
         ".31133333333113.",".31111122111113.",".31331122113313.",".31331111113313.",
         "3311111111111133","3111113333111113","3133113223113313","3133113223113313",
         "3111113223111113","3111113333111113","3333333333333333","................"
     },
-    // 6: Enemy Citadel
     {
         ".33..........33.","323....33....323","313...3223...313","3133..3113..3313",
         "3111333113331113","3111111111111113",".31331122113313.",".31331122113313.",
         ".31111111111113.","3311113333111133","3111113223111113","3133113223113313",
         "3111113223111113","3111113333111113","3333333333333333","................"
     },
-    // 7: Ancient Ruins
     {
         "................","..333333333333..",".32222222222223.","3211111111111123",
         "3333333333333333","..3213....3123..","..3213....3123..","..3213.33.3123..",
@@ -160,35 +152,30 @@ const char *terrain_art[8][16] = {
 
 // High-Contrast 16x16 Sprite Art
 const char *sprite_art[5][16] = {
-    // 0: Selection Cursor
     {
         "333333....333333","322223....322223","323333....333323","323..........323",
         "323..........323","333..........333","................","................",
         "................","................","333..........333","323..........323",
         "323..........323","323333....333323","322223....322223","333333....333333"
     },
-    // 1: Settler
     {
         "......3333......",".....322223.....","....32222223....","....32211223....",
         "....32111123....","...3333333333...","..311111111113..","..312211112213..",
         "..311111111113..","..333333333333..","...3223..3223...","...3223..3223...",
         "....33....33....","................","................","................"
     },
-    // 2: Warrior
     {
         "......3333......",".....322223.....",".....313313.....","......3113......",
         "..33.311113.33..",".32233122133223.",".32133111133123.",".32133111133123.",
         "..33..3113..33..",".....313313.....",".....313313.....","....32233223....",
         "....333..333....","................","................","................"
     },
-    // 3: Archer
     {
         ".....3333.......","....322223..33..","....313313.323..",".....3113.323...",
         "....31111323....","...312211323....","...311111323....","....31111323....",
         ".....3113.323...","....313313.323..","....313313..33..","...32233223.....",
         "...333..333.....","................","................","................"
     },
-    // 4: Enemy Warlord
     {
         "..33........33..",".323..3333..323.",".313.311113.313.","..333132231333..",
         "....31111113....",".33331211213333.","3222311111132223","3212311111132123",
@@ -664,7 +651,7 @@ void draw_title_screen(void) {
 
 void draw_civ_select_screen(void) {
     uint8_t c;
-    char buf[32];
+    char buf[48];
     clear_hud_layer();
     REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
 
@@ -702,7 +689,7 @@ void draw_help_screen(void) {
 void draw_hud(void) {
     int8_t hover_u = unit_at(cur_x, cur_y);
     uint8_t ai_cities = count_cities(2);
-    char line0[32];
+    char line0[48];
 
     sprintf(line0, "T%u P%u S%u AI:%u (%u,%u)        ", turn, prod, science, ai_cities, cur_x, cur_y);
     line0[30] = '\0';
@@ -723,7 +710,7 @@ void draw_hud(void) {
     } else if (event_msg == 4) {
         print_at(0, 1, "ENEMY FOUNDED A NEW CITADEL!  ");
     } else if (event_msg == 5) {
-        char vs_buf[32];
+        char vs_buf[48];
         sprintf(vs_buf, "%s VS %s! GO!            ", civ_names[player_civ], civ_names[ai_civ]);
         vs_buf[30] = '\0';
         print_at(0, 1, vs_buf);
@@ -750,7 +737,7 @@ void draw_hud(void) {
 }
 
 void draw_tech_menu(void) {
-    char buf[32];
+    char buf[48];
     uint8_t row_idx, t;
     clear_hud_layer();
     REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
@@ -781,7 +768,7 @@ void draw_city_menu(void) {
     uint8_t w_hp = 3 + ((tech_unlocked >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0);
     uint8_t w_atk = 2 + ((tech_unlocked >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0)
                       + ((player_civ == CIV_VIKINGS) ? 1 : 0);
-    char buf[32];
+    char buf[48];
 
     clear_hud_layer();
     REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
@@ -791,20 +778,20 @@ void draw_city_menu(void) {
     sprintf(buf, "AVAILABLE PRODUCTION: %u", prod);
     print_at(4, 3, buf);
 
-    sprintf(buf, "%c1. WARRIOR (6P)", (menu_idx==0)?'>':' ');
+    sprintf(buf, "%c1. WARRIOR (6P)", (menu_idx == 0) ? '>' : ' ');
     print_at(4, 5, buf);
     sprintf(buf, "MELEE HP:%u ATK:%u", w_hp, w_atk);
     print_at(7, 6, buf);
 
-    sprintf(buf, "%c2. ARCHER  (8P)", (menu_idx==1)?'>':' ');
+    sprintf(buf, "%c2. ARCHER  (8P)", (menu_idx == 1) ? '>' : ' ');
     print_at(4, 8, buf);
-    print_at(7, 9, (tech_unlocked>=1)?"RANGED 2-TILE ATTACK":"REQUIRES ARCHERY TECH");
+    print_at(7, 9, (tech_unlocked >= 1) ? "RANGED 2-TILE ATTACK" : "REQUIRES ARCHERY TECH");
 
-    sprintf(buf, "%c3. SETTLER (%uP)", (menu_idx==2)?'>':' ', settler_cost);
+    sprintf(buf, "%c3. SETTLER (%uP)", (menu_idx == 2) ? '>' : ' ', settler_cost);
     print_at(4, 11, buf);
     print_at(7, 12, "FOUNDS A NEW CITY");
 
-    sprintf(buf, "%c4. LIBRARY (8P) %s", (menu_idx==3)?'>':' ', has_lib ? "[BUILT]" : "");
+    sprintf(buf, "%c4. LIBRARY (8P) %s", (menu_idx == 3) ? '>' : ' ', has_lib ? "[BUILT]" : "");
     print_at(4, 14, buf);
     sprintf(buf, "+%u SCIENCE EVERY TURN!", lib_sci);
     print_at(7, 15, buf);
@@ -904,7 +891,6 @@ void start_new_game(uint8_t chosen_civ) {
     uint8_t x, y, i;
     player_civ = chosen_civ;
 
-    // Pick a distinct AI civilization from the roster using frame/timer entropy
     uint8_t offset = 1 + ((anim_timer + turn) % (NUM_CIVS - 1));
     ai_civ = (player_civ + offset) % NUM_CIVS;
 
@@ -921,16 +907,16 @@ void start_new_game(uint8_t chosen_civ) {
     cam_x = 0;
     cam_y = 0;
     selected_unit = -1;
+    menu_idx = 0;
     turn = 1;
 
-    // Apply Civilization Starting Bonuses
     prod = (player_civ == CIV_VIKINGS) ? 10 : 6;
     science = 4;
     ai_prod = (ai_civ == CIV_VIKINGS) ? 8 : 4;
-    tech_unlocked = (player_civ == CIV_VIKINGS) ? 2 : 0; // Vikings start with Archery + Sailing unlocked
+    tech_unlocked = (player_civ == CIV_VIKINGS) ? 2 : 0;
     tech_scroll = 0;
     game_over = 0;
-    event_msg = 5; // Show "<PLAYER CIV> VS <AI CIV>!" banner on Turn 1
+    event_msg = 5;
     ui_mode = 0;
 
     found_city(2, 13, 11);
@@ -969,7 +955,6 @@ void end_turn(void) {
     event_msg = 0;
     play_sfx(2);
 
-    // Player City Yields + Civ Passive Yields
     for (i = 0; i < MAX_CITIES; i++) {
         if (cities[i].active && cities[i].owner == 1) {
             uint8_t mtn_bonus = count_adj_terrain(cities[i].x, cities[i].y, 3) * 3;
@@ -980,7 +965,6 @@ void end_turn(void) {
         }
     }
 
-    // AI Economy + AI Civ Passive Production
     uint8_t ai_city_count = count_cities(2);
     uint8_t ai_civ_prod = (ai_civ == CIV_ROME) ? 1 : ((ai_civ == CIV_EGYPT) ? 2 : 0);
     ai_prod += ai_city_count * ((hard_mode ? 4 : 3) + ai_civ_prod);
