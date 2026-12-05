@@ -242,13 +242,11 @@ void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
 
 void draw_map(void) {
     uint8_t x, y;
-    DISPLAY_OFF;
     for (y = 0; y < MAP_H; y++) {
         for (x = 0; x < MAP_W; x++) {
             draw_meta_tile(world[y][x], x * 2, y * 2);
         }
     }
-    DISPLAY_ON;
 }
 
 void update_camera(void) {
@@ -336,7 +334,6 @@ void clear_screen(void) {
 }
 
 void draw_title_screen(void) {
-    DISPLAY_OFF;
     clear_screen();
     print_at(1, 1, "==================");
     print_at(1, 2, "*   POCKET CIV   *");
@@ -353,11 +350,9 @@ void draw_title_screen(void) {
     print_at(3, 13, (menu_idx == 2) ? "> HOW TO PLAY" : "  HOW TO PLAY");
 
     print_at(1, 16, "16X16 GBC EDITION");
-    DISPLAY_ON;
 }
 
 void draw_help_screen(void) {
-    DISPLAY_OFF;
     clear_screen();
     print_at(0, 1,  "=== HOW TO PLAY ===");
     print_at(0, 3,  "A: SELECT / MOVE");
@@ -373,7 +368,6 @@ void draw_help_screen(void) {
     print_at(0, 13, "OR REACH TECH 3!");
 
     print_at(0, 16, "B: BACK TO TITLE");
-    DISPLAY_ON;
 }
 
 void draw_hud(void) {
@@ -414,7 +408,6 @@ void draw_hud(void) {
 
 void draw_tech_menu(void) {
     char buf[22];
-    DISPLAY_OFF;
     clear_screen();
     print_at(0, 1, "=== TECH TREE ===");
     sprintf(buf, "SCIENCE: %u", science);
@@ -436,7 +429,6 @@ void draw_tech_menu(void) {
     print_at(0, 13, buf);
 
     print_at(0, 16, "A:RESEARCH  B:BACK");
-    DISPLAY_ON;
 }
 
 void draw_city_menu(void) {
@@ -444,7 +436,6 @@ void draw_city_menu(void) {
     uint8_t has_lib = (c_idx != -1) ? cities[c_idx].has_library : 0;
     char buf[22];
 
-    DISPLAY_OFF;
     clear_screen();
     print_at(0, 1, "== CITY PRODUCTION ==");
     sprintf(buf, "PRODUCTION: %u", prod);
@@ -468,7 +459,6 @@ void draw_city_menu(void) {
     print_at(2, 14, "+4 SCIENCE/TURN!");
 
     print_at(0, 16, "A:BUILD     B:BACK");
-    DISPLAY_ON;
 }
 
 uint8_t found_city(uint8_t owner, uint8_t x, uint8_t y) {
@@ -663,7 +653,6 @@ void main(void) {
 
     SHOW_BKG;
     SHOW_SPRITES;
-    DISPLAY_ON;
 
     ui_mode = 3;
     menu_idx = 0;
@@ -677,7 +666,6 @@ void main(void) {
         prev_keys = keys;
         anim_timer++;
 
-        // Smooth hold-to-move D-pad on the world map (repeats every 8 frames)
         if (ui_mode == 0 && (keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN))) {
             if (pressed & (J_LEFT | J_RIGHT | J_UP | J_DOWN)) {
                 dpad_step = keys;
