@@ -158,42 +158,36 @@ const char *terrain_art[8][16] = {
 
 // High-Contrast 16x16 Sprite Art (6 entries: Cursor, Settler, Warrior, Archer, Catapult, Enemy Warlord)
 const char *sprite_art[6][16] = {
-    // 0: Selection Cursor
     {
         "333333....333333","322223....322223","323333....333323","323..........323",
         "323..........323","333..........333","................","................",
         "................","................","333..........333","323..........323",
         "323..........323","323333....333323","322223....322223","333333....333333"
     },
-    // 1: Settler
     {
         "......3333......",".....322223.....","....32222223....","....32211223....",
         "....32111123....","...3333333333...","..311111111113..","..312211112213..",
         "..311111111113..","..333333333333..","...3223..3223...","...3223..3223...",
         "....33....33....","................","................","................"
     },
-    // 2: Warrior
     {
         "......3333......",".....322223.....",".....313313.....","......3113......",
         "..33.311113.33..",".32233122133223.",".32133111133123.",".32133111133123.",
         "..33..3113..33..",".....313313.....",".....313313.....","....32233223....",
         "....333..333....","................","................","................"
     },
-    // 3: Archer
     {
         ".....3333.......","....322223..33..","....313313.323..",".....3113.323...",
         "....31111323....","...312211323....","...311111323....","....31111323....",
         ".....3113.323...","....313313.323..","....313313..33..","...32233223.....",
         "...333..333.....","................","................","................"
     },
-    // 4: Catapult (Siege Throwing Arm, Boulder Bucket & Heavy Wooden Wheels)
     {
         "..........3333..",".........322223.","........32211223",".......33333333.",
         "......3113......",".....3113..33...","....3113..3113..","..3333333331133.",
         ".311111111111113",".312211111122113",".333333333333333","..3223....3223..",
         "..3213....3213..","...33......33...","................","................"
     },
-    // 5: Enemy Warlord
     {
         "..33........33..",".323..3333..323.",".313.311113.313.","..333132231333..",
         "....31111113....",".33331211213333.","3222311111132223","3212311111132123",
@@ -396,55 +390,46 @@ void init_graphics(void) {
     uint32_t *bg_vram = (uint32_t *)CHAR_BASE_BLOCK(0);
     uint32_t *obj_vram = (uint32_t *)OBJ_BASE_ADR;
 
-    // Pal 0: HUD / Menu Dark Navy & Crisp White Text
     BG_PALETTE[0]  = RGB5(2, 3, 7);
     BG_PALETTE[1]  = RGB5(12, 16, 24);
     BG_PALETTE[2]  = RGB5(31, 27, 8);
     BG_PALETTE[3]  = RGB5(31, 31, 31);
 
-    // Pal 1: Plains
     BG_PALETTE[16 + 0] = RGB5(16, 25, 10);
     BG_PALETTE[16 + 1] = RGB5(12, 20, 7);
     BG_PALETTE[16 + 2] = RGB5(24, 30, 14);
     BG_PALETTE[16 + 3] = RGB5(7, 13, 4);
 
-    // Pal 2: Forest
     BG_PALETTE[32 + 0] = RGB5(13, 22, 9);
     BG_PALETTE[32 + 1] = RGB5(3, 15, 6);
     BG_PALETTE[32 + 2] = RGB5(9, 25, 11);
     BG_PALETTE[32 + 3] = RGB5(2, 6, 3);
 
-    // Pal 3: Mountain
     BG_PALETTE[48 + 0] = RGB5(14, 21, 10);
     BG_PALETTE[48 + 1] = RGB5(15, 16, 19);
     BG_PALETTE[48 + 2] = RGB5(31, 31, 31);
     BG_PALETTE[48 + 3] = RGB5(5, 6, 8);
 
-    // Pal 4: Ocean Water
     BG_PALETTE[64 + 0] = RGB5(2, 10, 24);
     BG_PALETTE[64 + 1] = RGB5(6, 18, 30);
     BG_PALETTE[64 + 2] = RGB5(18, 29, 31);
     BG_PALETTE[64 + 3] = RGB5(1, 5, 14);
 
-    // Pal 5: Player City
     BG_PALETTE[80 + 0] = RGB5(16, 25, 10);
     BG_PALETTE[80 + 1] = RGB5(5, 13, 31);
     BG_PALETTE[80 + 2] = RGB5(31, 26, 4);
     BG_PALETTE[80 + 3] = RGB5(1, 2, 6);
 
-    // Pal 6: Enemy Citadel
     BG_PALETTE[96 + 0] = RGB5(16, 25, 10);
     BG_PALETTE[96 + 1] = RGB5(27, 4, 4);
     BG_PALETTE[96 + 2] = RGB5(31, 17, 5);
     BG_PALETTE[96 + 3] = RGB5(2, 1, 2);
 
-    // Pal 7: Ancient Ruins
     BG_PALETTE[112 + 0] = RGB5(16, 25, 10);
     BG_PALETTE[112 + 1] = RGB5(25, 19, 7);
     BG_PALETTE[112 + 2] = RGB5(31, 29, 18);
     BG_PALETTE[112 + 3] = RGB5(7, 5, 2);
 
-    // Sprite Palettes
     SPRITE_PALETTE[1] = RGB5(28, 18, 0);
     SPRITE_PALETTE[2] = RGB5(31, 30, 6);
     SPRITE_PALETTE[3] = RGB5(0, 0, 0);
@@ -639,7 +624,7 @@ void update_sprites(void) {
             } else {
                 if (units[i].type == UNIT_SETTLER) tile = 4;
                 else if (units[i].type == UNIT_CATAPULT) tile = 16;
-                else tile = 20; // Enemy Warlord sprite at index 5 (tile 20)
+                else tile = 20;
             }
             uint16_t pal = (units[i].owner == 1) ? 1 : 2;
             int16_t ux = ((int16_t)units[i].x - cam_x) * 16;
@@ -900,6 +885,91 @@ uint8_t find_ai_city_site(uint8_t sx, uint8_t sy, uint8_t *out_x, uint8_t *out_y
     return found;
 }
 
+// 8-Direction Smart Pathfinding Step (routes around lakes and friendly units)
+void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uint8_t allow_attack, uint8_t ai_atk) {
+    int8_t dx, dy;
+    uint8_t ux = units[u_idx].x;
+    uint8_t uy = units[u_idx].y;
+    uint16_t best_score = 0xFFFF;
+    uint8_t best_x = ux, best_y = uy, found_step = 0;
+
+    // 1. If military unit is already adjacent to a player unit or city, strike immediately!
+    if (allow_attack) {
+        for (dy = -1; dy <= 1; dy++) {
+            for (dx = -1; dx <= 1; dx++) {
+                if (dx == 0 && dy == 0) continue;
+                int8_t nx = (int8_t)ux + dx;
+                int8_t ny = (int8_t)uy + dy;
+                if (nx < 0 || nx >= MAP_W || ny < 0 || ny >= MAP_H) continue;
+                if (world[ny][nx] == 4 && !can_sail) continue;
+
+                int8_t target = unit_at((uint8_t)nx, (uint8_t)ny);
+                if (target != -1 && units[target].owner == 1) {
+                    uint8_t dmg = ai_atk;
+                    uint8_t city_def = ((tech_unlocked >= 3) ? 1 : 0)
+                                     + ((player_civ == CIV_EGYPT) ? 1 : 0);
+                    if (world[ny][nx] == 5 && city_def > 0) {
+                        dmg = (dmg > city_def) ? (dmg - city_def) : 1;
+                    }
+                    play_sfx(3);
+                    if (units[target].hp <= dmg) units[target].active = 0;
+                    else units[target].hp -= dmg;
+                    return;
+                }
+                if (target == -1 && world[ny][nx] == 5) {
+                    units[u_idx].x = (uint8_t)nx;
+                    units[u_idx].y = (uint8_t)ny;
+                    int8_t cap_c = city_at((uint8_t)nx, (uint8_t)ny);
+                    if (cap_c != -1) {
+                        cities[cap_c].owner = 2;
+                        cities[cap_c].has_library = 0;
+                    }
+                    world[ny][nx] = 6;
+                    draw_meta_tile(6, (uint8_t)nx * 2, (uint8_t)ny * 2);
+                    event_msg = 3;
+                    play_sfx(3);
+                    if (count_cities(1) == 0) game_over = 2;
+                    return;
+                }
+            }
+        }
+    }
+
+    // 2. Otherwise evaluate all 8 surrounding tiles to route around water & traffic
+    for (dy = -1; dy <= 1; dy++) {
+        for (dx = -1; dx <= 1; dx++) {
+            if (dx == 0 && dy == 0) continue;
+            int8_t nx = (int8_t)ux + dx;
+            int8_t ny = (int8_t)uy + dy;
+            if (nx < 0 || nx >= MAP_W || ny < 0 || ny >= MAP_H) continue;
+
+            uint8_t tile = world[ny][nx];
+            if (tile == 4 && !can_sail) continue;
+            if (unit_at((uint8_t)nx, (uint8_t)ny) != -1) continue;
+
+            uint8_t adx = iabs((int8_t)tx - nx);
+            uint8_t ady = iabs((int8_t)ty - ny);
+            uint8_t chebyshev = (adx > ady) ? adx : ady;
+            uint16_t score = (uint16_t)chebyshev * 16 + (uint16_t)(adx + ady);
+
+            // Slight penalty for stepping onto enemy citadel tiles unless it is the destination
+            if (tile == 6 && ((uint8_t)nx != tx || (uint8_t)ny != ty)) score += 4;
+
+            if (score < best_score) {
+                best_score = score;
+                best_x = (uint8_t)nx;
+                best_y = (uint8_t)ny;
+                found_step = 1;
+            }
+        }
+    }
+
+    if (found_step) {
+        units[u_idx].x = best_x;
+        units[u_idx].y = best_y;
+    }
+}
+
 void enter_map_mode(void) {
     uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(30);
     uint16_t i;
@@ -971,6 +1041,7 @@ void end_turn(void) {
     uint8_t i, c;
     uint8_t ai_atk = (hard_mode ? 3 : 2)
                    + ((ai_civ == CIV_ROME || ai_civ == CIV_VIKINGS) ? 1 : 0);
+    uint8_t ai_can_sail = (ai_civ == CIV_VIKINGS || turn >= 8);
     uint8_t masonry_bonus = (tech_unlocked >= 3) ? 2 : 0;
     uint8_t civ_prod_bonus = (player_civ == CIV_ROME) ? 1 : ((player_civ == CIV_EGYPT) ? 3 : 0);
     uint8_t civ_sci_bonus = (player_civ == CIV_GREECE) ? 3 : 0;
@@ -1005,18 +1076,7 @@ void end_turn(void) {
         } else if (units[i].type == UNIT_SETTLER) {
             uint8_t gx = 0, gy = 0;
             if (find_ai_city_site(units[i].x, units[i].y, &gx, &gy)) {
-                uint8_t nx = units[i].x;
-                uint8_t ny = units[i].y;
-                if (nx > gx) nx--;
-                else if (nx < gx) nx++;
-                else if (ny > gy) ny--;
-                else if (ny < gy) ny++;
-
-                uint8_t ai_can_sail = (ai_civ == CIV_VIKINGS);
-                if ((world[ny][nx] != 4 || ai_can_sail) && unit_at(nx, ny) == -1) {
-                    units[i].x = nx;
-                    units[i].y = ny;
-                }
+                ai_step_toward(i, gx, gy, ai_can_sail, 0, 0);
 
                 uint8_t t = world[units[i].y][units[i].x];
                 if (t == 1 || t == 2) {
@@ -1040,6 +1100,7 @@ void end_turn(void) {
             }
         } else {
             uint8_t tx = 2, ty = 3, best_d = 99;
+            // Target nearest player city
             for (c = 0; c < MAX_CITIES; c++) {
                 if (cities[c].active && cities[c].owner == 1) {
                     uint8_t d = iabs((int8_t)cities[c].x - (int8_t)units[i].x) +
@@ -1051,44 +1112,22 @@ void end_turn(void) {
                     }
                 }
             }
-
-            uint8_t nx = units[i].x;
-            uint8_t ny = units[i].y;
-            if (nx > tx) nx--;
-            else if (nx < tx) nx++;
-            else if (ny > ty) ny--;
-            else if (ny < ty) ny++;
-
-            uint8_t ai_can_sail = (ai_civ == CIV_VIKINGS);
-            if (world[ny][nx] != 4 || ai_can_sail) {
-                int8_t target = unit_at(nx, ny);
-                if (target != -1 && units[target].owner == 1) {
-                    uint8_t dmg = ai_atk;
-                    uint8_t city_def = ((tech_unlocked >= 3) ? 1 : 0)
-                                     + ((player_civ == CIV_EGYPT) ? 1 : 0);
-                    if (world[ny][nx] == 5 && city_def > 0) {
-                        dmg = (dmg > city_def) ? (dmg - city_def) : 1;
-                    }
-                    play_sfx(3);
-                    if (units[target].hp <= dmg) units[target].active = 0;
-                    else units[target].hp -= dmg;
-                } else if (target == -1) {
-                    units[i].x = nx;
-                    units[i].y = ny;
-                    if (world[ny][nx] == 5) {
-                        int8_t cap_c = city_at(nx, ny);
-                        if (cap_c != -1) {
-                            cities[cap_c].owner = 2;
-                            cities[cap_c].has_library = 0;
+            // Or nearest player unit if player has no cities yet
+            if (best_d == 99) {
+                for (c = 0; c < MAX_UNITS; c++) {
+                    if (units[c].active && units[c].owner == 1) {
+                        uint8_t d = iabs((int8_t)units[c].x - (int8_t)units[i].x) +
+                                    iabs((int8_t)units[c].y - (int8_t)units[i].y);
+                        if (d < best_d) {
+                            best_d = d;
+                            tx = units[c].x;
+                            ty = units[c].y;
                         }
-                        world[ny][nx] = 6;
-                        draw_meta_tile(6, nx * 2, ny * 2);
-                        event_msg = 3;
-                        play_sfx(3);
-                        if (count_cities(1) == 0) game_over = 2;
                     }
                 }
             }
+
+            ai_step_toward(i, tx, ty, ai_can_sail, 1, ai_atk);
         }
     }
 
@@ -1248,15 +1287,12 @@ int main(void) {
                         uint8_t dist_y = iabs((int8_t)cur_y - (int8_t)u->y);
                         uint8_t max_dist = (dist_x > dist_y) ? dist_x : dist_y;
 
-                        // Calculate Unit Attack Power
                         uint8_t atk = (u->type == UNIT_CATAPULT) ? 4 : 2;
                         if (tech_unlocked >= 4) atk++;
                         if (u->type == UNIT_WARRIOR && player_civ == CIV_ROME) atk++;
                         if (player_civ == CIV_VIKINGS && u->type > UNIT_SETTLER) atk++;
-                        // Catapults deal +1 bonus siege damage against Enemy Citadels
                         if (u->type == UNIT_CATAPULT && world[cur_y][cur_x] == 6) atk++;
 
-                        // Ranged Attack (Archer or Catapult, Range 1-2)
                         if ((u->type == UNIT_ARCHER || u->type == UNIT_CATAPULT) &&
                             max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == 2) {
                             if (units[target_u].hp <= atk) units[target_u].active = 0;
