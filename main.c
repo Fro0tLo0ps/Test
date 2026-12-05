@@ -12,6 +12,9 @@
 #define NUM_TECHS 6
 #define NUM_CIVS 4
 
+// GBA SRAM Save Address (8-bit bus only!)
+#define SRAM_ADDR ((volatile uint8_t *)0x0E000000)
+
 // Civilization IDs
 #define CIV_ROME    0
 #define CIV_GREECE  1
@@ -23,6 +26,11 @@
 #define UNIT_WARRIOR  2
 #define UNIT_ARCHER   3
 #define UNIT_CATAPULT 4
+
+// Fog of War states
+#define FOG_UNEXPLORED 0
+#define FOG_EXPLORED   1
+#define FOG_VISIBLE    2
 
 const char *civ_names[NUM_CIVS] = {
     "ROME",
@@ -164,7 +172,7 @@ const char *terrain_art[8][16] = {
     }
 };
 
-// High-Contrast 16x16 Sprite Art (6 entries: Cursor, Settler, Warrior, Archer, Catapult, Enemy Warlord)
+// High-Contrast 16x16 Sprite Art
 const char *sprite_art[6][16] = {
     {
         "333333....333333","322223....322223","323333....333323","323..........323",
@@ -261,7 +269,31 @@ typedef struct {
     uint8_t active, owner, x, y, has_library;
 } City;
 
+typedef struct {
+    char magic[8];
+    uint8_t map_size_idx;
+    uint8_t cur_map_w;
+    uint8_t cur_map_h;
+    uint8_t cur_x;
+    uint8_t cur_y;
+    uint16_t turn;
+    uint16_t prod;
+    uint16_t science;
+    uint16_t ai_prod;
+    uint8_t player_civ;
+    uint8_t ai_civ;
+    uint8_t tech_unlocked;
+    uint8_t hard_mode;
+    uint32_t rng_state;
+    uint8_t world[MAX_MAP_H][MAX_MAP_W];
+    uint8_t fog[MAX_MAP_H][MAX_MAP_W];
+    Unit units[MAX_UNITS];
+    City cities[MAX_CITIES];
+    uint32_t checksum;
+} SaveData;
+
 uint8_t world[MAX_MAP_H][MAX_MAP_W];
+uint8_t fog[MAX_MAP_H][MAX_MAP_W];
 Unit units[MAX_UNITS];
 City cities[MAX_CITIES];
 
@@ -282,13 +314,18 @@ uint8_t ai_civ = CIV_VIKINGS;
 uint8_t tech_unlocked = 0;
 uint8_t hard_mode = 0;
 uint8_t music_on = 1;
-// ui_mode: 0=Map, 1=Tech, 2=City, 3=Title, 4=Help, 5=CivSelect, 6=GameSetup
+// ui_mode: 0=Map, 1=Tech, 2=City, 3=Title, 4=Help, 5=CivSelect, 6=GameSetup, 7=PauseMenu
 uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t tech_scroll = 0;
 uint8_t game_over = 0;
 uint8_t anim_timer = 0;
 uint8_t event_msg = 0;
+
+uint8_t has_save_file = 0;
+uint8_t saved_civ_preview = 0;
+uint8_t saved_size_preview = 0;
+uint16_t saved_turn_preview = 1;
 
 uint8_t music_step = 0;
 uint8_t music_tick = 12;
@@ -311,6 +348,130 @@ uint8_t rand_range(uint8_t max_val) {
     return (uint8_t)(next_rand() % max_val);
 }
 
+// Byte-by-byte GBA SRAM helper routines
+void sram_write_bytes(uint32_t offset, const void *src, uint32_t len) {
+    const uint8_t *p = (const uint8_t *)src;
+    uint32_t i;
+    for (i = 0; i < len; i++) {
+        SRAM_ADDR[offset + i] = p[i];
+    }
+}
+
+void sram_read_bytes(uint32_t offset, void *dst, uint32_t len) {
+    uint8_t *p = (uint8_t *)dst;
+    uint32_t i;
+    for (i = 0; i < len; i++) {
+        p[i] = SRAM_ADDR[offset + i];
+    }
+}
+
+uint32_t compute_save_checksum(const SaveData *sd) {
+    const uint8_t *p = (const uint8_t *)sd;
+    uint32_t len = sizeof(SaveData) - sizeof(uint32_t);
+    uint32_t sum = 0x5A17C0DEu;
+    uint32_t i;
+    for (i = 0; i < len; i++) {
+        sum = ((sum << 5) | (sum >> 27)) ^ (uint32_t)p[i];
+    }
+    return sum;
+}
+
+uint8_t check_save_exists(void) {
+    SaveData sd;
+    sram_read_bytes(0, &sd, sizeof(SaveData));
+    if (sd.magic[0] != 'P' || sd.magic[1] != 'C' || sd.magic[2] != 'I' ||
+        sd.magic[3] != 'V' || sd.magic[4] != '2' || sd.magic[5] != '6') {
+        has_save_file = 0;
+        return 0;
+    }
+    if (compute_save_checksum(&sd) != sd.checksum) {
+        has_save_file = 0;
+        return 0;
+    }
+    if (sd.map_size_idx > 2 || sd.player_civ >= NUM_CIVS) {
+        has_save_file = 0;
+        return 0;
+    }
+    has_save_file = 1;
+    saved_civ_preview = sd.player_civ;
+    saved_size_preview = sd.map_size_idx;
+    saved_turn_preview = sd.turn;
+    return 1;
+}
+
+void save_game_to_sram(void) {
+    SaveData sd;
+    uint16_t x, y, i;
+
+    sd.magic[0] = 'P'; sd.magic[1] = 'C'; sd.magic[2] = 'I'; sd.magic[3] = 'V';
+    sd.magic[4] = '2'; sd.magic[5] = '6'; sd.magic[6] = 0;   sd.magic[7] = 0;
+    sd.map_size_idx = map_size_idx;
+    sd.cur_map_w = cur_map_w;
+    sd.cur_map_h = cur_map_h;
+    sd.cur_x = cur_x;
+    sd.cur_y = cur_y;
+    sd.turn = turn;
+    sd.prod = prod;
+    sd.science = science;
+    sd.ai_prod = ai_prod;
+    sd.player_civ = player_civ;
+    sd.ai_civ = ai_civ;
+    sd.tech_unlocked = tech_unlocked;
+    sd.hard_mode = hard_mode;
+    sd.rng_state = rng_state;
+
+    for (y = 0; y < MAX_MAP_H; y++) {
+        for (x = 0; x < MAX_MAP_W; x++) {
+            sd.world[y][x] = world[y][x];
+            sd.fog[y][x] = fog[y][x];
+        }
+    }
+    for (i = 0; i < MAX_UNITS; i++) sd.units[i] = units[i];
+    for (i = 0; i < MAX_CITIES; i++) sd.cities[i] = cities[i];
+
+    sd.checksum = compute_save_checksum(&sd);
+    sram_write_bytes(0, &sd, sizeof(SaveData));
+    check_save_exists();
+}
+
+uint8_t load_game_from_sram(void) {
+    SaveData sd;
+    uint16_t x, y, i;
+    if (!check_save_exists()) return 0;
+
+    sram_read_bytes(0, &sd, sizeof(SaveData));
+    map_size_idx = sd.map_size_idx;
+    cur_map_w = sd.cur_map_w;
+    cur_map_h = sd.cur_map_h;
+    cur_x = sd.cur_x;
+    cur_y = sd.cur_y;
+    turn = sd.turn;
+    prod = sd.prod;
+    science = sd.science;
+    ai_prod = sd.ai_prod;
+    player_civ = sd.player_civ;
+    ai_civ = sd.ai_civ;
+    tech_unlocked = sd.tech_unlocked;
+    hard_mode = sd.hard_mode;
+    rng_state = sd.rng_state;
+
+    for (y = 0; y < MAX_MAP_H; y++) {
+        for (x = 0; x < MAX_MAP_W; x++) {
+            world[y][x] = sd.world[y][x];
+            fog[y][x] = sd.fog[y][x];
+        }
+    }
+    for (i = 0; i < MAX_UNITS; i++) units[i] = sd.units[i];
+    for (i = 0; i < MAX_CITIES; i++) cities[i] = sd.cities[i];
+
+    selected_unit = -1;
+    tech_scroll = 0;
+    game_over = 0;
+    event_msg = 6;
+    ui_mode = 0;
+    return 1;
+}
+
 uint8_t count_adj_terrain(uint8_t cx, uint8_t cy, uint8_t terrain) {
     uint8_t count = 0;
     int8_t dx, dy;
@@ -330,11 +491,10 @@ void clear_landing_zone(uint8_t cx, uint8_t cy) {
     world[cy][cx] = 1;
     if (cx > 1 && world[cy][cx - 1] == 4) world[cy][cx - 1] = 1;
     if (cx + 1 < cur_map_w - 1 && world[cy][cx + 1] == 4) world[cy][cx + 1] = 1;
-    if (cy > 1 && world[cy - 1][cx] == 4) world[cy - 1][cx] = 2; // Forest nearby
-    if (cy + 1 < cur_map_h - 1 && world[cy + 1][cx] == 4) world[cy + 1][cx] = 3; // Mountain nearby
+    if (cy > 1 && world[cy - 1][cx] == 4) world[cy - 1][cx] = 2;
+    if (cy + 1 < cur_map_h - 1 && world[cy + 1][cx] == 4) world[cy + 1][cx] = 3;
 }
 
-// Procedural Continent & Resource Generator scaled to cur_map_w x cur_map_h
 void generate_random_map(void) {
     uint8_t temp[MAX_MAP_H][MAX_MAP_W];
     uint8_t x, y;
@@ -343,22 +503,21 @@ void generate_random_map(void) {
     if (rng_state == 0) rng_state = 0xA5A51234u;
     next_rand();
 
-    // 1. Base terrain scatter across active map dimensions
     for (y = 0; y < MAX_MAP_H; y++) {
         for (x = 0; x < MAX_MAP_W; x++) {
+            fog[y][x] = FOG_UNEXPLORED;
             if (x == 0 || y == 0 || x >= cur_map_w - 1 || y >= cur_map_h - 1) {
                 world[y][x] = 4;
             } else {
                 uint8_t r = rand_range(100);
-                if (r < 44) world[y][x] = 1;       // Plains
-                else if (r < 68) world[y][x] = 2;  // Forest
-                else if (r < 81) world[y][x] = 3;  // Mountain
-                else world[y][x] = 4;              // Lake / Sea
+                if (r < 44) world[y][x] = 1;
+                else if (r < 68) world[y][x] = 2;
+                else if (r < 81) world[y][x] = 3;
+                else world[y][x] = 4;
             }
         }
     }
 
-    // 2. Cellular smoothing pass
     for (y = 1; y < cur_map_h - 1; y++) {
         for (x = 1; x < cur_map_w - 1; x++) {
             uint8_t water_n = count_adj_terrain(x, y, 4);
@@ -375,7 +534,6 @@ void generate_random_map(void) {
         }
     }
 
-    // 3. Carve winding East-West and North-South land corridors so continents stay connected
     uint8_t path_y = 3 + rand_range(cur_map_h - 6);
     for (x = 2; x <= cur_map_w - 3; x++) {
         if (world[path_y][x] == 4) world[path_y][x] = 1;
@@ -397,11 +555,9 @@ void generate_random_map(void) {
         }
     }
 
-    // 4. Guarantee fair starting tiles for Player (2,3) & (3,3)
     clear_landing_zone(2, 3);
     world[3][3] = 1;
 
-    // 5. Guarantee fair starting tiles for AI Citadels scaled to map size
     uint8_t c1x = cur_map_w - 3;
     uint8_t c1y = cur_map_h - 5;
     clear_landing_zone(c1x, c1y);
@@ -425,7 +581,6 @@ void generate_random_map(void) {
         world[c4y][c4x - 1] = 1;
     }
 
-    // 6. Place Ancient Ruins scaled to map size (5 / 9 / 14)
     uint8_t target_ruins = (map_size_idx == 0) ? 5 : ((map_size_idx == 1) ? 9 : 14);
     uint8_t ruins_placed = 0;
     uint16_t attempts = 0;
@@ -472,7 +627,7 @@ void play_sfx(uint8_t id) {
 }
 
 void update_music(void) {
-    uint8_t step_len = (ui_mode >= 3) ? 12 : 16;
+    uint8_t step_len = (ui_mode >= 3 && ui_mode <= 6) ? 12 : 16;
     if (!music_on) {
         REG_SOUNDCNT_L = 0x0077;
         return;
@@ -530,45 +685,65 @@ void init_graphics(void) {
     uint32_t *bg_vram = (uint32_t *)CHAR_BASE_BLOCK(0);
     uint32_t *obj_vram = (uint32_t *)OBJ_BASE_ADR;
 
+    // Palette 0: HUD Font & Unexplored Fog Shroud (color 0 = dark navy)
     BG_PALETTE[0]  = RGB5(2, 3, 7);
     BG_PALETTE[1]  = RGB5(12, 16, 24);
     BG_PALETTE[2]  = RGB5(31, 27, 8);
     BG_PALETTE[3]  = RGB5(31, 31, 31);
 
+    // Palette 1: Plains
     BG_PALETTE[16 + 0] = RGB5(16, 25, 10);
     BG_PALETTE[16 + 1] = RGB5(12, 20, 7);
     BG_PALETTE[16 + 2] = RGB5(24, 30, 14);
     BG_PALETTE[16 + 3] = RGB5(7, 13, 4);
 
+    // Palette 2: Forest
     BG_PALETTE[32 + 0] = RGB5(13, 22, 9);
     BG_PALETTE[32 + 1] = RGB5(3, 15, 6);
     BG_PALETTE[32 + 2] = RGB5(9, 25, 11);
     BG_PALETTE[32 + 3] = RGB5(2, 6, 3);
 
+    // Palette 3: Mountain
     BG_PALETTE[48 + 0] = RGB5(14, 21, 10);
     BG_PALETTE[48 + 1] = RGB5(15, 16, 19);
     BG_PALETTE[48 + 2] = RGB5(31, 31, 31);
     BG_PALETTE[48 + 3] = RGB5(5, 6, 8);
 
+    // Palette 4: Water
     BG_PALETTE[64 + 0] = RGB5(2, 10, 24);
     BG_PALETTE[64 + 1] = RGB5(6, 18, 30);
     BG_PALETTE[64 + 2] = RGB5(18, 29, 31);
     BG_PALETTE[64 + 3] = RGB5(1, 5, 14);
 
+    // Palette 5: Player City
     BG_PALETTE[80 + 0] = RGB5(16, 25, 10);
     BG_PALETTE[80 + 1] = RGB5(5, 13, 31);
     BG_PALETTE[80 + 2] = RGB5(31, 26, 4);
     BG_PALETTE[80 + 3] = RGB5(1, 2, 6);
 
+    // Palette 6: Enemy Citadel
     BG_PALETTE[96 + 0] = RGB5(16, 25, 10);
     BG_PALETTE[96 + 1] = RGB5(27, 4, 4);
     BG_PALETTE[96 + 2] = RGB5(31, 17, 5);
     BG_PALETTE[96 + 3] = RGB5(2, 1, 2);
 
+    // Palette 7: Ruins
     BG_PALETTE[112 + 0] = RGB5(16, 25, 10);
     BG_PALETTE[112 + 1] = RGB5(25, 19, 7);
     BG_PALETTE[112 + 2] = RGB5(31, 29, 18);
     BG_PALETTE[112 + 3] = RGB5(7, 5, 2);
+
+    // Dimmed Fog-of-War Explored Terrain Palettes (Palettes 8..14)
+    uint8_t p, c;
+    for (p = 1; p <= 7; p++) {
+        for (c = 0; c < 4; c++) {
+            uint16_t orig = BG_PALETTE[p * 16 + c];
+            uint16_t r = ((orig & 0x1F) * 3) >> 2;
+            uint16_t g5 = (((orig >> 5) & 0x1F) * 3) >> 2;
+            uint16_t b = (((orig >> 10) & 0x1F) * 3) >> 2;
+            BG_PALETTE[(p + 7) * 16 + c] = RGB5(r, g5, b);
+        }
+    }
 
     SPRITE_PALETTE[1] = RGB5(28, 18, 0);
     SPRITE_PALETTE[2] = RGB5(31, 30, 6);
@@ -678,16 +853,15 @@ void hide_all_sprites(void) {
     for (i = 0; i < 64; i++) OAM[i].attr0 = OBJ_DISABLE;
 }
 
-// Write one 8x8 tile into a 512x512 (64x64 tile) BG1 map using screenblocks 28..31
 void set_bg1_tile(uint8_t tx, uint8_t ty, uint16_t entry) {
     uint8_t sb = 28 + ((ty >> 5) * 2) + (tx >> 5);
     uint16_t *map = (uint16_t *)SCREEN_BASE_BLOCK(sb);
     map[(ty & 31) * 32 + (tx & 31)] = entry;
 }
 
-void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
+void draw_meta_tile_pal(uint8_t tile_id, uint8_t pal_idx, uint8_t sx, uint8_t sy) {
     uint16_t base = TILE_OFFSET + (tile_id * 4);
-    uint16_t pal = (uint16_t)terrain_pal[tile_id] << 12;
+    uint16_t pal = (uint16_t)pal_idx << 12;
 
     set_bg1_tile(sx,     sy,     base | pal);
     set_bg1_tile(sx + 1, sy,     (base + 1) | pal);
@@ -695,14 +869,67 @@ void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
     set_bg1_tile(sx + 1, sy + 1, (base + 3) | pal);
 }
 
+void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
+    draw_meta_tile_pal(tile_id, terrain_pal[tile_id], sx, sy);
+}
+
+void reveal_area(uint8_t cx, uint8_t cy, uint8_t radius) {
+    int8_t dx, dy;
+    for (dy = -(int8_t)radius; dy <= (int8_t)radius; dy++) {
+        for (dx = -(int8_t)radius; dx <= (int8_t)radius; dx++) {
+            int8_t nx = (int8_t)cx + dx;
+            int8_t ny = (int8_t)cy + dy;
+            if (nx >= 0 && nx < cur_map_w && ny >= 0 && ny < cur_map_h) {
+                fog[ny][nx] = FOG_VISIBLE;
+            }
+        }
+    }
+}
+
+void update_fog_of_war(void) {
+    uint8_t x, y, i;
+    for (y = 0; y < cur_map_h; y++) {
+        for (x = 0; x < cur_map_w; x++) {
+            if (fog[y][x] == FOG_VISIBLE) fog[y][x] = FOG_EXPLORED;
+        }
+    }
+
+    for (i = 0; i < MAX_CITIES; i++) {
+        if (cities[i].active && cities[i].owner == 1) {
+            reveal_area(cities[i].x, cities[i].y, 2);
+        }
+    }
+    for (i = 0; i < MAX_UNITS; i++) {
+        if (units[i].active && units[i].owner == 1) {
+            uint8_t sight = (units[i].type == UNIT_ARCHER) ? 2 : 1;
+            reveal_area(units[i].x, units[i].y, sight);
+        }
+    }
+}
+
 void draw_map(void) {
     uint8_t x, y;
     for (y = 0; y < MAX_MAP_H; y++) {
         for (x = 0; x < MAX_MAP_W; x++) {
-            uint8_t t = (x < cur_map_w && y < cur_map_h) ? world[y][x] : 4;
-            draw_meta_tile(t, x * 2, y * 2);
+            if (x >= cur_map_w || y >= cur_map_h) {
+                draw_meta_tile_pal(0, 0, x * 2, y * 2);
+            } else if (fog[y][x] == FOG_UNEXPLORED) {
+                draw_meta_tile_pal(0, 0, x * 2, y * 2);
+            } else if (fog[y][x] == FOG_EXPLORED) {
+                uint8_t t = world[y][x];
+                uint8_t dim_pal = (t >= 1 && t <= 7) ? (terrain_pal[t] + 7) : 0;
+                draw_meta_tile_pal(t, dim_pal, x * 2, y * 2);
+            } else {
+                uint8_t t = world[y][x];
+                draw_meta_tile_pal(t, terrain_pal[t], x * 2, y * 2);
+            }
         }
     }
+}
+
+void refresh_visibility_and_map(void) {
+    update_fog_of_war();
+    draw_map();
 }
 
 void update_camera(void) {
@@ -750,6 +977,11 @@ void update_sprites(void) {
 
     for (i = 0; i < MAX_UNITS; i++) {
         if (units[i].active) {
+            // Hide enemy units outside active Fog of War sight
+            if (units[i].owner == 2 && fog[units[i].y][units[i].x] != FOG_VISIBLE) {
+                OAM[i + 1].attr0 = OBJ_DISABLE;
+                continue;
+            }
             uint16_t tile;
             if (units[i].owner == 1) {
                 tile = units[i].type * 4;
@@ -769,6 +1001,7 @@ void update_sprites(void) {
 }
 
 void draw_title_screen(void) {
+    char buf[48];
     clear_hud_layer();
     REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
 
@@ -776,10 +1009,22 @@ void draw_title_screen(void) {
     print_at(5, 3,  "*    POCKET CIV    *");
     print_at(5, 4,  "====================");
 
-    print_at(8, 8,  (menu_idx == 0) ? "> START GAME" : "  START GAME");
-    print_at(8, 10, (menu_idx == 1) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
-                                    : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
-    print_at(8, 12, (menu_idx == 2) ? "> HOW TO PLAY" : "  HOW TO PLAY");
+    if (has_save_file) {
+        print_at(7, 7,  (menu_idx == 0) ? "> CONTINUE GAME" : "  CONTINUE GAME");
+        sprintf(buf, "(%s %UX%U T%u)", civ_names[saved_civ_preview],
+                map_dims[saved_size_preview], map_dims[saved_size_preview], saved_turn_preview);
+        print_at(7, 8, buf);
+
+        print_at(7, 10, (menu_idx == 1) ? "> NEW GAME" : "  NEW GAME");
+        print_at(7, 12, (menu_idx == 2) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
+                                        : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
+        print_at(7, 14, (menu_idx == 3) ? "> HOW TO PLAY" : "  HOW TO PLAY");
+    } else {
+        print_at(8, 8,  (menu_idx == 0) ? "> NEW GAME" : "  NEW GAME");
+        print_at(8, 10, (menu_idx == 1) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
+                                        : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
+        print_at(8, 12, (menu_idx == 2) ? "> HOW TO PLAY" : "  HOW TO PLAY");
+    }
 
     print_at(5, 17, "4-CIV 4X GBA EDITION");
 }
@@ -828,18 +1073,36 @@ void draw_setup_screen(void) {
     print_at(2, 18, "L/R OR A:CHANGE   B:CIV SELECT");
 }
 
+void draw_pause_menu(void) {
+    char buf[48];
+    clear_hud_layer();
+    REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
+
+    print_at(5, 2, "===== SYSTEM MENU =====");
+    sprintf(buf, "%s  TURN %u  (%UX%U)", civ_names[player_civ], turn, cur_map_w, cur_map_h);
+    print_at(4, 4, buf);
+
+    print_at(6, 7,  (menu_idx == 0) ? "> RESUME GAME" : "  RESUME GAME");
+    print_at(6, 9,  (menu_idx == 1) ? "> SAVE GAME TO SRAM" : "  SAVE GAME TO SRAM");
+    print_at(6, 11, (menu_idx == 2) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
+                                    : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
+    print_at(6, 13, (menu_idx == 3) ? "> SAVE & QUIT TO TITLE" : "  SAVE & QUIT TO TITLE");
+
+    print_at(4, 17, "A:SELECT       B:BACK TO MAP");
+}
+
 void draw_help_screen(void) {
     clear_hud_layer();
     print_at(3, 2,  "====== HOW TO PLAY ======");
     print_at(3, 4,  "A: SELECT / MOVE / ATTACK");
     print_at(3, 5,  "B ON SETTLER: FOUND CITY");
     print_at(3, 6,  "B ON CITY: BUILD UNITS");
-    print_at(3, 7,  "SELECT: 6-TIER TECH TREE");
+    print_at(3, 7,  "SELECT: TECH TREE   L/R: SAVE");
     print_at(3, 8,  "START: END TURN");
 
     print_at(3, 10, "-VICTORY CONDITIONS-");
     print_at(3, 11, "1. CAPTURE ALL AI CITIES");
-    print_at(3, 12, "   (AI SETTLES NEW CITIES!)");
+    print_at(3, 12, "   (EXPLORE FOG TO FIND THEM)");
     print_at(3, 13, "2. RESEARCH TECH 6 (80S)");
 
     print_at(3, 17, "PRESS B TO RETURN");
@@ -848,6 +1111,7 @@ void draw_help_screen(void) {
 void draw_hud(void) {
     int8_t hover_u = unit_at(cur_x, cur_y);
     uint8_t ai_cities = count_cities(2);
+    uint8_t tile_fog = fog[cur_y][cur_x];
     char line0[48];
 
     sprintf(line0, "T%u P%u S%u AI:%u (%u,%u)        ", turn, prod, science, ai_cities, cur_x, cur_y);
@@ -873,18 +1137,24 @@ void draw_hud(void) {
         sprintf(vs_buf, "%s VS %s (%UX%U)!      ", civ_names[player_civ], civ_names[ai_civ], cur_map_w, cur_map_h);
         vs_buf[30] = '\0';
         print_at(0, 1, vs_buf);
+    } else if (event_msg == 6) {
+        print_at(0, 1, "CAMPAIGN LOADED FROM SRAM!    ");
+    } else if (event_msg == 7) {
+        print_at(0, 1, "GAME SAVED TO SRAM!           ");
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
         if (u->type == UNIT_SETTLER) print_at(0, 1, "SETTLER: A=MOVE  B=FOUND CITY ");
         else if (u->type == UNIT_WARRIOR) print_at(0, 1, "WARRIOR: A=MOVE/ATTACK  B=CNCL");
         else if (u->type == UNIT_ARCHER) print_at(0, 1, "ARCHER: RANGE 2  A=ATK  B=CNCL");
         else print_at(0, 1, "CATAPULT: SIEGE RNG 2   B=CNCL");
+    } else if (tile_fog == FOG_UNEXPLORED) {
+        print_at(0, 1, "UNCHARTED FOG OF WAR          ");
     } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == UNIT_SETTLER) {
         print_at(0, 1, "SETTLER: A=SELECT  B=NEW CITY ");
-    } else if (hover_u != -1 && units[hover_u].owner == 2 && units[hover_u].type == UNIT_SETTLER) {
+    } else if (hover_u != -1 && units[hover_u].owner == 2 && tile_fog == FOG_VISIBLE && units[hover_u].type == UNIT_SETTLER) {
         print_at(0, 1, "ENEMY SETTLER! STOP IT!       ");
     } else if (world[cur_y][cur_x] == 5) {
-        print_at(0, 1, "CITY: B=BUILD  SELECT=TECH    ");
+        print_at(0, 1, "CITY: B=BUILD  SEL:TECH L:SAVE");
     } else if (world[cur_y][cur_x] == 6) {
         print_at(0, 1, "AI CITADEL: CAPTURE ALL TO WIN");
     } else if (world[cur_y][cur_x] == 7) {
@@ -892,7 +1162,7 @@ void draw_hud(void) {
     } else if (world[cur_y][cur_x] == 3) {
         print_at(0, 1, "MOUNTAIN: +3 SCI TO ADJ CITY  ");
     } else {
-        print_at(0, 1, "A:SELECT  SEL:TECH  START:END ");
+        print_at(0, 1, "A:SEL  SEL:TECH  L:SAVE ST:END");
     }
 }
 
@@ -1077,7 +1347,6 @@ void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uin
                         cities[cap_c].has_library = 0;
                     }
                     world[ny][nx] = 6;
-                    draw_meta_tile(6, (uint8_t)nx * 2, (uint8_t)ny * 2);
                     event_msg = 3;
                     play_sfx(3);
                     if (count_cities(1) == 0) game_over = 2;
@@ -1126,7 +1395,7 @@ void enter_map_mode(void) {
     clear_hud_layer();
     for (i = 0; i < 64; i++) hud_map[i] = 0;
     REG_DISPCNT = MODE_0 | BG0_ENABLE | BG1_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
-    draw_map();
+    refresh_visibility_and_map();
     update_camera();
     draw_hud();
     update_sprites();
@@ -1163,7 +1432,6 @@ void start_new_game(void) {
     event_msg = 5;
     ui_mode = 0;
 
-    // Spawn AI Citadels & Garrisons scaled to selected map size
     uint8_t c1x = cur_map_w - 3;
     uint8_t c1y = cur_map_h - 5;
     found_city(2, c1x, c1y);
@@ -1187,7 +1455,6 @@ void start_new_game(void) {
         spawn_unit(2, UNIT_WARRIOR, c4x - 1, c4y);
     }
 
-    // Player Starting Units
     spawn_unit(1, UNIT_SETTLER, 2, 3);
     spawn_unit(1, UNIT_WARRIOR, 3, 3);
 
@@ -1202,7 +1469,6 @@ void check_ruins(uint8_t x, uint8_t y) {
         prod += 5;
         event_msg = 1;
         play_sfx(4);
-        draw_meta_tile(1, x * 2, y * 2);
     }
 }
 
@@ -1261,8 +1527,7 @@ void end_turn(void) {
                         uint8_t cx = units[i].x;
                         uint8_t cy = units[i].y;
                         units[i].active = 0;
-                        draw_meta_tile(6, cx * 2, cy * 2);
-                        event_msg = 4;
+                        if (fog[cy][cx] == FOG_VISIBLE) event_msg = 4;
                         play_sfx(3);
                     }
                 }
@@ -1327,6 +1592,7 @@ void end_turn(void) {
     }
 
     selected_unit = -1;
+    refresh_visibility_and_map();
     draw_hud();
     update_sprites();
 }
@@ -1337,12 +1603,12 @@ int main(void) {
     irqInit();
     irqEnable(IRQ_VBLANK);
 
-    // BG0 uses screenblock 27 (256x256 HUD); BG1 uses screenblocks 28..31 (512x512 map up to 32x32)
     REG_BG0CNT = BG_PRIORITY(0) | CHAR_BASE(0) | BG_16_COLOR | SCREEN_BASE(27) | TEXTBG_SIZE_256x256;
     REG_BG1CNT = BG_PRIORITY(2) | CHAR_BASE(0) | BG_16_COLOR | SCREEN_BASE(28) | TEXTBG_SIZE_512x512;
 
     init_graphics();
     init_audio();
+    check_save_exists();
 
     ui_mode = 3;
     menu_idx = 0;
@@ -1359,21 +1625,27 @@ int main(void) {
 
         if (pressed) {
             if (ui_mode == 3) {
+                uint8_t max_opt = has_save_file ? 3 : 2;
                 if ((pressed & KEY_UP) && menu_idx > 0) {
                     menu_idx--;
                     play_sfx(1);
                     draw_title_screen();
-                } else if ((pressed & KEY_DOWN) && menu_idx < 2) {
+                } else if ((pressed & KEY_DOWN) && menu_idx < max_opt) {
                     menu_idx++;
                     play_sfx(1);
                     draw_title_screen();
                 } else if (pressed & (KEY_A | KEY_START)) {
-                    if (menu_idx == 0) {
+                    if (has_save_file && menu_idx == 0) {
+                        if (load_game_from_sram()) {
+                            play_sfx(4);
+                            enter_map_mode();
+                        }
+                    } else if ((!has_save_file && menu_idx == 0) || (has_save_file && menu_idx == 1)) {
                         ui_mode = 5;
                         menu_idx = player_civ;
                         play_sfx(2);
                         draw_civ_select_screen();
-                    } else if (menu_idx == 1) {
+                    } else if ((!has_save_file && menu_idx == 1) || (has_save_file && menu_idx == 2)) {
                         music_on = !music_on;
                         if (music_on) {
                             init_audio();
@@ -1381,7 +1653,7 @@ int main(void) {
                             play_sfx(2);
                         }
                         draw_title_screen();
-                    } else if (menu_idx == 2) {
+                    } else {
                         ui_mode = 4;
                         play_sfx(2);
                         draw_help_screen();
@@ -1458,6 +1730,48 @@ int main(void) {
                     draw_civ_select_screen();
                 }
             }
+            else if (ui_mode == 7) {
+                if ((pressed & KEY_UP) && menu_idx > 0) {
+                    menu_idx--;
+                    play_sfx(1);
+                    draw_pause_menu();
+                } else if ((pressed & KEY_DOWN) && menu_idx < 3) {
+                    menu_idx++;
+                    play_sfx(1);
+                    draw_pause_menu();
+                } else if (pressed & (KEY_A | KEY_START)) {
+                    if (menu_idx == 0) {
+                        ui_mode = 0;
+                        play_sfx(1);
+                        enter_map_mode();
+                    } else if (menu_idx == 1) {
+                        save_game_to_sram();
+                        event_msg = 7;
+                        ui_mode = 0;
+                        play_sfx(4);
+                        enter_map_mode();
+                    } else if (menu_idx == 2) {
+                        music_on = !music_on;
+                        if (music_on) {
+                            init_audio();
+                            music_tick = 12;
+                            play_sfx(2);
+                        }
+                        draw_pause_menu();
+                    } else if (menu_idx == 3) {
+                        save_game_to_sram();
+                        ui_mode = 3;
+                        menu_idx = 0;
+                        play_sfx(4);
+                        hide_all_sprites();
+                        draw_title_screen();
+                    }
+                } else if (pressed & (KEY_B | KEY_L | KEY_R)) {
+                    ui_mode = 0;
+                    play_sfx(1);
+                    enter_map_mode();
+                }
+            }
             else if (ui_mode == 4) {
                 if (pressed & (KEY_B | KEY_A | KEY_START)) {
                     ui_mode = 3;
@@ -1468,6 +1782,7 @@ int main(void) {
             }
             else if (game_over) {
                 if (pressed & (KEY_START | KEY_A)) {
+                    check_save_exists();
                     ui_mode = 3;
                     menu_idx = 0;
                     hide_all_sprites();
@@ -1486,7 +1801,13 @@ int main(void) {
                     draw_hud();
                 }
 
-                if (pressed & KEY_SELECT) {
+                if (pressed & (KEY_L | KEY_R)) {
+                    ui_mode = 7;
+                    menu_idx = 0;
+                    play_sfx(2);
+                    update_sprites();
+                    draw_pause_menu();
+                } else if (pressed & KEY_SELECT) {
                     ui_mode = 1;
                     menu_idx = 0;
                     tech_scroll = 0;
@@ -1513,7 +1834,8 @@ int main(void) {
                         if (u->type == UNIT_CATAPULT && world[cur_y][cur_x] == 6) atk++;
 
                         if ((u->type == UNIT_ARCHER || u->type == UNIT_CATAPULT) &&
-                            max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == 2) {
+                            max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == 2 &&
+                            fog[cur_y][cur_x] == FOG_VISIBLE) {
                             if (units[target_u].hp <= atk) units[target_u].active = 0;
                             else units[target_u].hp -= atk;
                             u->moves = 0;
@@ -1544,7 +1866,6 @@ int main(void) {
                                         int8_t cap_c = city_at(cur_x, cur_y);
                                         if (cap_c != -1) cities[cap_c].owner = 1;
                                         world[cur_y][cur_x] = 5;
-                                        draw_meta_tile(5, cur_x * 2, cur_y * 2);
                                         event_msg = 3;
                                         play_sfx(4);
                                         if (count_cities(2) == 0) game_over = 1;
@@ -1553,6 +1874,7 @@ int main(void) {
                             }
                         }
                         selected_unit = -1;
+                        refresh_visibility_and_map();
                     }
                     draw_hud();
                 } else if (pressed & KEY_B) {
@@ -1567,13 +1889,11 @@ int main(void) {
 
                     if (settler_idx != -1) {
                         if (found_city(1, units[settler_idx].x, units[settler_idx].y)) {
-                            uint8_t cx = units[settler_idx].x;
-                            uint8_t cy = units[settler_idx].y;
                             units[settler_idx].active = 0;
                             selected_unit = -1;
                             event_msg = 2;
                             play_sfx(4);
-                            draw_meta_tile(5, cx * 2, cy * 2);
+                            refresh_visibility_and_map();
                         }
                         draw_hud();
                     } else if (world[cur_y][cur_x] == 5) {
