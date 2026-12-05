@@ -163,6 +163,44 @@ const uint8_t spr_tiles[] = {
     0x7E,0x7E,0x3C,0x3C,0x3C,0x24,0x24,0x24, 0x66,0x66,0xE7,0xE7,0x00,0x00,0x00,0x00
 };
 
+// Triangle-like 32-sample waveform for Channel 3 Bassline
+const uint8_t bass_wave[16] = {
+    0x02, 0x46, 0x8A, 0xCE, 0xFF, 0xEC, 0xA8, 0x64,
+    0x20, 0x02, 0x46, 0x8A, 0xCE, 0xEC, 0xA8, 0x64
+};
+
+// Medieval Strategy Theme in D Minor (32 steps)
+// GBC frequency values: freq = 2048 - (131072 / Hz)
+#define N_REST 0
+#define N_D4   1546
+#define N_E4   1602
+#define N_F4   1627
+#define N_G4   1673
+#define N_A4   1714
+#define N_Bb4  1732
+#define N_C5   1772
+#define N_D5   1798
+
+const uint16_t melody_notes[32] = {
+    N_D4, N_REST, N_A4, N_A4,   N_F4, N_G4, N_A4, N_REST,
+    N_Bb4, N_A4, N_G4, N_F4,    N_G4, N_E4, N_F4, N_D4,
+    N_D4, N_REST, N_A4, N_C5,   N_D5, N_C5, N_Bb4, N_A4,
+    N_G4, N_A4, N_Bb4, N_G4,    N_A4, N_E4, N_D4, N_REST
+};
+
+// Bassline frequencies (Channel 3 uses 2048 - 65536/Hz)
+#define B_D3   1546 // D3
+#define B_Bb2  1416 // Bb2
+#define B_C3   1492 // C3
+#define B_A2   1379 // A2
+
+const uint16_t bass_notes[32] = {
+    B_D3, N_REST, B_D3, N_REST,   B_D3, N_REST, B_D3, N_REST,
+    B_Bb2, N_REST, B_Bb2, N_REST, B_C3, N_REST, B_A2, N_REST,
+    B_D3, N_REST, B_D3, N_REST,   B_Bb2, N_REST, B_Bb2, N_REST,
+    B_C3, N_REST, B_C3, N_REST,   B_A2, N_REST, B_D3, N_REST
+};
+
 typedef struct {
     uint8_t active, owner, type, x, y, hp, max_hp, moves;
 } Unit;
@@ -202,13 +240,95 @@ uint16_t prod = 6, science = 4;
 
 uint8_t tech_unlocked = 0;
 uint8_t hard_mode = 0;
+uint8_t music_on = 1;
 uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t game_over = 0;
 uint8_t anim_timer = 0;
 uint8_t event_msg = 0;
 
+uint8_t music_step = 0;
+uint8_t music_tick = 0;
+
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
+
+void init_audio(void) {
+    uint8_t i;
+    NR52_REG = 0x80; // Master sound ON
+    NR50_REG = 0x77; // Max L/R volume
+    NR51_REG = 0xFF; // Route all 4 channels to L & R
+
+    // Load custom wave RAM for Channel 3 bassline
+    NR30_REG = 0x00; // Disable CH3 before writing wave RAM
+    for (i = 0; i < 16; i++) {
+        AUD3WAVE[i] = bass_wave[i];
+    }
+    NR30_REG = 0x80; // Enable CH3 DAC
+}
+
+void play_sfx(uint8_t id) {
+    if (!music_on) return;
+    if (id == 1) {
+        // Subtle cursor tick (CH2)
+        NR21_REG = 0x80;
+        NR22_REG = 0x41;
+        NR23_REG = 0x00;
+        NR24_REG = 0x87;
+    } else if (id == 2) {
+        // Select / Confirm chime (CH2)
+        NR21_REG = 0x80;
+        NR22_REG = 0x92;
+        NR23_REG = 0x40;
+        NR24_REG = 0x86;
+    } else if (id == 3) {
+        // Combat clash / explosion (CH4 Noise)
+        NR41_REG = 0x10;
+        NR42_REG = 0xC2;
+        NR43_REG = 0x55;
+        NR44_REG = 0x80;
+    } else if (id == 4) {
+        // City / Tech fanfare chord (CH2)
+        NR21_REG = 0x40;
+        NR22_REG = 0xB4;
+        NR23_REG = 0xB2;
+        NR24_REG = 0x86;
+    }
+}
+
+void update_music(void) {
+    uint8_t step_len = (ui_mode == 3) ? 12 : 16; // Slightly brisker on Title, relaxed in-game
+    if (!music_on) {
+        NR12_REG = 0x00;
+        NR32_REG = 0x00;
+        return;
+    }
+
+    music_tick++;
+    if (music_tick < step_len) return;
+    music_tick = 0;
+
+    // Channel 1: Lead Melody (50% square duty)
+    uint16_t m_freq = melody_notes[music_step];
+    if (m_freq != N_REST) {
+        NR10_REG = 0x00;
+        NR11_REG = 0x80; // 50% duty
+        NR12_REG = 0x72; // Medium volume, gentle decay
+        NR13_REG = (uint8_t)(m_freq & 0xFF);
+        NR14_REG = 0x80 | (uint8_t)((m_freq >> 8) & 0x07);
+    }
+
+    // Channel 3: Warm Wave Bassline
+    uint16_t b_freq = bass_notes[music_step];
+    if (b_freq != N_REST) {
+        NR30_REG = 0x80;
+        NR31_REG = 0x00;
+        NR32_REG = 0x40; // 50% output level (warm, non-overpowering)
+        NR33_REG = (uint8_t)(b_freq & 0xFF);
+        NR34_REG = 0x80 | (uint8_t)((b_freq >> 8) & 0x07);
+    }
+
+    music_step = (music_step + 1) & 31;
+}
 
 void load_builtin_font(void) {
     uint8_t g, row;
@@ -217,7 +337,7 @@ void load_builtin_font(void) {
         for (row = 0; row < 8; row++) {
             uint8_t bits = font_1bpp[g][row];
             tile_2bpp[row * 2]     = bits;
-            tile_2bpp[row * 2 + 1] = bits; // Color 3 (dark green in Palette 0)
+            tile_2bpp[row * 2 + 1] = bits;
         }
         set_bkg_data(g, 1, tile_2bpp);
     }
@@ -424,10 +544,12 @@ void draw_title_screen(void) {
     draw_meta_tile(7, 11, 5);
     draw_meta_tile(6, 15, 5);
 
-    print_at(3, 9,  (menu_idx == 0) ? "> START GAME" : "  START GAME");
-    print_at(3, 11, (menu_idx == 1) ? (hard_mode ? "> MODE: HARD  " : "> MODE: NORMAL")
+    print_at(3, 8,  (menu_idx == 0) ? "> START GAME" : "  START GAME");
+    print_at(3, 10, (menu_idx == 1) ? (hard_mode ? "> MODE: HARD  " : "> MODE: NORMAL")
                                     : (hard_mode ? "  MODE: HARD  " : "  MODE: NORMAL"));
-    print_at(3, 13, (menu_idx == 2) ? "> HOW TO PLAY" : "  HOW TO PLAY");
+    print_at(3, 12, (menu_idx == 2) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
+                                    : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
+    print_at(3, 14, (menu_idx == 3) ? "> HOW TO PLAY" : "  HOW TO PLAY");
 
     print_at(1, 16, "16X16 GBC EDITION");
 }
@@ -613,6 +735,7 @@ void start_new_game(void) {
     spawn_unit(1, 1, 2, 3);
     spawn_unit(1, 2, 3, 3);
 
+    play_sfx(4);
     draw_map();
     update_camera();
     draw_hud();
@@ -625,6 +748,7 @@ void check_ruins(uint8_t x, uint8_t y) {
         science += 10;
         prod += 5;
         event_msg = 1;
+        play_sfx(4);
         draw_meta_tile(1, x * 2, y * 2);
     }
 }
@@ -635,6 +759,7 @@ void end_turn(void) {
     uint8_t ai_spawn_rate = hard_mode ? 3 : 4;
     turn++;
     event_msg = 0;
+    play_sfx(2);
 
     for (i = 0; i < MAX_CITIES; i++) {
         if (cities[i].active && cities[i].owner == 1) {
@@ -678,6 +803,7 @@ void end_turn(void) {
             if (world[ny][nx] != 4) {
                 int8_t target = unit_at(nx, ny);
                 if (target != -1 && units[target].owner == 1) {
+                    play_sfx(3);
                     if (units[target].hp <= ai_atk) units[target].active = 0;
                     else units[target].hp -= ai_atk;
                 } else if (target == -1) {
@@ -692,6 +818,7 @@ void end_turn(void) {
                         world[ny][nx] = 6;
                         draw_meta_tile(6, nx * 2, ny * 2);
                         event_msg = 3;
+                        play_sfx(3);
                         if (count_player_cities() == 0) game_over = 2;
                     }
                 }
@@ -728,6 +855,7 @@ void main(void) {
     load_builtin_font();
     set_bkg_data(TILE_OFFSET, 32, bg_tiles);
     set_sprite_data(0, 10, spr_tiles);
+    init_audio();
 
     SHOW_BKG;
     SHOW_SPRITES;
@@ -743,22 +871,35 @@ void main(void) {
         prev_keys = keys;
         anim_timer++;
 
+        update_music();
+
         if (pressed) {
             if (ui_mode == 3) {
                 if ((pressed & J_UP) && menu_idx > 0) {
                     menu_idx--;
+                    play_sfx(1);
                     draw_title_screen();
-                } else if ((pressed & J_DOWN) && menu_idx < 2) {
+                } else if ((pressed & J_DOWN) && menu_idx < 3) {
                     menu_idx++;
+                    play_sfx(1);
                     draw_title_screen();
                 } else if (pressed & (J_A | J_START)) {
                     if (menu_idx == 0) {
                         start_new_game();
                     } else if (menu_idx == 1) {
                         hard_mode = !hard_mode;
+                        play_sfx(2);
                         draw_title_screen();
                     } else if (menu_idx == 2) {
+                        music_on = !music_on;
+                        if (music_on) {
+                            init_audio();
+                            play_sfx(2);
+                        }
+                        draw_title_screen();
+                    } else if (menu_idx == 3) {
                         ui_mode = 4;
+                        play_sfx(2);
                         draw_help_screen();
                     }
                 }
@@ -766,6 +907,7 @@ void main(void) {
             else if (ui_mode == 4) {
                 if (pressed & (J_B | J_A | J_START)) {
                     ui_mode = 3;
+                    play_sfx(1);
                     draw_title_screen();
                 }
             }
@@ -784,6 +926,7 @@ void main(void) {
                     if ((pressed & J_RIGHT) && cur_x < MAP_W - 1) cur_x++;
                     if ((pressed & J_UP) && cur_y > 1) cur_y--;
                     if ((pressed & J_DOWN) && cur_y < MAP_H - 1) cur_y++;
+                    play_sfx(1);
                     update_camera();
                     draw_hud();
                 }
@@ -791,6 +934,7 @@ void main(void) {
                 if (pressed & J_SELECT) {
                     ui_mode = 1;
                     menu_idx = 0;
+                    play_sfx(2);
                     update_sprites();
                     draw_tech_menu();
                 } else if (pressed & J_A) {
@@ -798,6 +942,7 @@ void main(void) {
                     if (selected_unit == -1) {
                         if (target_u != -1 && units[target_u].owner == 1 && units[target_u].moves > 0) {
                             selected_unit = target_u;
+                            play_sfx(2);
                         }
                     } else {
                         Unit *u = &units[selected_unit];
@@ -810,11 +955,13 @@ void main(void) {
                             if (units[target_u].hp <= atk) units[target_u].active = 0;
                             else units[target_u].hp -= atk;
                             u->moves = 0;
+                            play_sfx(3);
                         }
                         else if (max_dist == 1) {
                             uint8_t passable = (world[cur_y][cur_x] != 4 || tech_unlocked >= 2);
                             if (passable) {
                                 if (target_u != -1 && units[target_u].owner == 2) {
+                                    play_sfx(3);
                                     if (units[target_u].hp <= atk) {
                                         units[target_u].active = 0;
                                         u->x = cur_x;
@@ -829,6 +976,7 @@ void main(void) {
                                     u->x = cur_x;
                                     u->y = cur_y;
                                     u->moves = 0;
+                                    play_sfx(2);
                                     check_ruins(cur_x, cur_y);
                                     if (world[cur_y][cur_x] == 6) {
                                         int8_t cap_c = city_at(cur_x, cur_y);
@@ -837,6 +985,7 @@ void main(void) {
                                         world[cur_y][cur_x] = 5;
                                         draw_meta_tile(5, cur_x * 2, cur_y * 2);
                                         event_msg = 3;
+                                        play_sfx(4);
                                         for (i = 0; i < MAX_CITIES; i++) {
                                             if (cities[i].active && cities[i].owner == 2) ai_left++;
                                         }
@@ -865,6 +1014,7 @@ void main(void) {
                             units[settler_idx].active = 0;
                             selected_unit = -1;
                             event_msg = 2;
+                            play_sfx(4);
                             draw_meta_tile(5, cx * 2, cy * 2);
                         }
                         draw_hud();
@@ -872,10 +1022,12 @@ void main(void) {
                         selected_unit = -1;
                         ui_mode = 2;
                         menu_idx = 0;
+                        play_sfx(2);
                         update_sprites();
                         draw_city_menu();
                     } else if (selected_unit != -1) {
                         selected_unit = -1;
+                        play_sfx(1);
                         draw_hud();
                     }
                 } else if (pressed & J_START) {
@@ -883,26 +1035,27 @@ void main(void) {
                 }
             }
             else if (ui_mode == 1) {
-                if ((pressed & J_UP) && menu_idx > 0) menu_idx--;
-                if ((pressed & J_DOWN) && menu_idx < 3) menu_idx++;
+                if ((pressed & J_UP) && menu_idx > 0) { menu_idx--; play_sfx(1); }
+                if ((pressed & J_DOWN) && menu_idx < 3) { menu_idx++; play_sfx(1); }
                 if (pressed & J_A) {
                     if (menu_idx == 0 && tech_unlocked == 0 && science >= 15) {
-                        science -= 15; tech_unlocked = 1;
+                        science -= 15; tech_unlocked = 1; play_sfx(4);
                     } else if (menu_idx == 1 && tech_unlocked == 1 && science >= 25) {
-                        science -= 25; tech_unlocked = 2;
+                        science -= 25; tech_unlocked = 2; play_sfx(4);
                     } else if (menu_idx == 2 && tech_unlocked == 2 && science >= 40) {
-                        science -= 40; tech_unlocked = 3;
+                        science -= 40; tech_unlocked = 3; play_sfx(4);
                         for (i = 0; i < MAX_UNITS; i++) {
                             if (units[i].active && units[i].owner == 1 && units[i].type > 1) {
                                 units[i].max_hp++; units[i].hp++;
                             }
                         }
                     } else if (menu_idx == 3 && tech_unlocked >= 3 && science >= 60) {
-                        science -= 60; game_over = 1;
+                        science -= 60; game_over = 1; play_sfx(4);
                     }
                 }
                 if (pressed & J_B) {
                     ui_mode = 0;
+                    play_sfx(1);
                     draw_map();
                     update_camera();
                     draw_hud();
@@ -912,25 +1065,26 @@ void main(void) {
             }
             else if (ui_mode == 2) {
                 int8_t c_idx = city_at(cur_x, cur_y);
-                if ((pressed & J_UP) && menu_idx > 0) menu_idx--;
-                if ((pressed & J_DOWN) && menu_idx < 3) menu_idx++;
+                if ((pressed & J_UP) && menu_idx > 0) { menu_idx--; play_sfx(1); }
+                if ((pressed & J_DOWN) && menu_idx < 3) { menu_idx++; play_sfx(1); }
                 if (pressed & J_A) {
                     if (menu_idx == 0 && prod >= 6 && unit_at(cur_x, cur_y) == -1) {
                         prod -= 6; spawn_unit(1, 2, cur_x, cur_y);
-                        ui_mode = 0;
+                        play_sfx(4); ui_mode = 0;
                     } else if (menu_idx == 1 && tech_unlocked >= 1 && prod >= 8 && unit_at(cur_x, cur_y) == -1) {
                         prod -= 8; spawn_unit(1, 3, cur_x, cur_y);
-                        ui_mode = 0;
+                        play_sfx(4); ui_mode = 0;
                     } else if (menu_idx == 2 && prod >= 10 && unit_at(cur_x, cur_y) == -1) {
                         prod -= 10; spawn_unit(1, 1, cur_x, cur_y);
-                        ui_mode = 0;
+                        play_sfx(4); ui_mode = 0;
                     } else if (menu_idx == 3 && prod >= 8 && c_idx != -1 && !cities[c_idx].has_library) {
                         prod -= 8; cities[c_idx].has_library = 1;
-                        ui_mode = 0;
+                        play_sfx(4); ui_mode = 0;
                     }
                 }
                 if (pressed & J_B || ui_mode == 0) {
                     ui_mode = 0;
+                    play_sfx(1);
                     draw_map();
                     update_camera();
                     draw_hud();
