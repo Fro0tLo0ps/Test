@@ -9,8 +9,7 @@
 #define MAX_CITIES 5
 #define TILE_OFFSET 128
 
-// 28 Background Tiles stored at VRAM indices 128..155 (safe from printf font tiles 0..127)
-// 0-3: Blank, 4-7: Plains, 8-11: Forest, 12-15: Mountain, 16-19: Water, 20-23: P1 City, 24-27: AI City
+// 32 Background Tiles stored at VRAM indices 128..159
 const uint8_t bg_tiles[] = {
     // 0-3: Blank
     0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
@@ -18,62 +17,68 @@ const uint8_t bg_tiles[] = {
     0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
     0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
 
-    // 4-7: Plains (grass blades & rolling meadow)
+    // 4-7: Plains
     0x00,0x00,0x00,0x00,0x10,0x00,0x28,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x04,0x00,
     0x00,0x00,0x04,0x00,0x0A,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x40,0x00,0xA0,0x00,
     0x00,0x00,0x02,0x00,0x05,0x00,0x00,0x00, 0x00,0x00,0x20,0x00,0x50,0x00,0x00,0x00,
     0x00,0x00,0x00,0x00,0x08,0x00,0x14,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x02,0x00,
 
-    // 8-11: Forest (twin shaded pine trees)
+    // 8-11: Forest
     0x08,0x08,0x1C,0x14,0x3E,0x2A,0x1C,0x14, 0x3E,0x2A,0x7F,0x55,0x08,0x08,0x08,0x08,
     0x00,0x00,0x10,0x10,0x38,0x28,0x7C,0x54, 0x38,0x28,0x7C,0x54,0xFE,0xAA,0x10,0x10,
     0x00,0x00,0x20,0x20,0x70,0x50,0xF8,0xA8, 0x70,0x50,0xF8,0xA8,0x20,0x20,0x20,0x20,
     0x04,0x04,0x0E,0x0A,0x1F,0x15,0x0E,0x0A, 0x1F,0x15,0x3F,0x2B,0x04,0x04,0x00,0x00,
 
-    // 12-15: Mountain (snow-capped twin peaks)
+    // 12-15: Mountain
     0x02,0x02,0x07,0x05,0x0F,0x0B,0x1F,0x17, 0x3F,0x2F,0x7F,0x5F,0xFF,0xBF,0xFF,0xBF,
     0x80,0x80,0xE0,0xC0,0xF0,0xE0,0xF8,0xF0, 0xFC,0xF8,0xFE,0xFC,0xFF,0xFE,0xFF,0xFE,
     0xFF,0xBF,0xFF,0xBF,0xFF,0xDF,0xFF,0xEF, 0xFF,0xF7,0xFF,0xFB,0xFF,0xFD,0xFF,0xFF,
     0xFF,0xFE,0xFF,0xFE,0xFF,0xFD,0xFF,0xFB, 0xFF,0xF7,0xFF,0xEF,0xFF,0xDF,0xFF,0xFF,
 
-    // 16-19: Water (layered ocean waves & whitecaps)
+    // 16-19: Water
     0x00,0xFF,0x00,0xFF,0x38,0xC7,0x44,0xBB, 0x00,0xFF,0x00,0xFF,0x07,0xF8,0x08,0xF7,
     0x00,0xFF,0x00,0xFF,0x0E,0xF1,0x11,0xEE, 0x00,0xFF,0x00,0xFF,0x70,0x8F,0x88,0x77,
     0x00,0xFF,0x07,0xF8,0x08,0xF7,0x00,0xFF, 0x00,0xFF,0x38,0xC7,0x44,0xBB,0x00,0xFF,
     0x00,0xFF,0x70,0x8F,0x88,0x77,0x00,0xFF, 0x00,0xFF,0x0E,0xF1,0x11,0xEE,0x00,0xFF,
 
-    // 20-23: Player City (twin-tower castle & gate)
+    // 20-23: Player City
     0x54,0x54,0x7C,0x44,0x7C,0x6C,0x7C,0x44, 0x7F,0x41,0x7F,0x55,0x7F,0x41,0x7F,0x41,
     0x2A,0x2A,0x3E,0x22,0x3E,0x36,0x3E,0x22, 0xFE,0x82,0xFE,0xAA,0xFE,0x82,0xFE,0x82,
     0x7F,0x41,0x7F,0x5D,0x7F,0x41,0x7F,0x47, 0x7F,0x4F,0x7F,0x4F,0x7F,0x4F,0xFF,0xFF,
     0xFE,0x82,0xFE,0xBA,0xFE,0x82,0xFE,0xE2, 0xFE,0xF2,0xFE,0xF2,0xFE,0xF2,0xFF,0xFF,
 
-    // 24-27: AI City (dark spiked citadel)
+    // 24-27: AI City
     0x10,0x10,0x38,0x38,0x38,0x28,0x7C,0x7C, 0x7C,0x54,0xFE,0xFE,0xFE,0xBA,0xFF,0xFF,
     0x08,0x08,0x1C,0x1C,0x1C,0x14,0x3E,0x3E, 0x3E,0x2A,0x7F,0x7F,0x7F,0x5D,0xFF,0xFF,
     0xFF,0xD7,0xFF,0xFF,0xFF,0xEF,0xFF,0xE7, 0xFF,0xE7,0xFF,0xE7,0xFF,0xFF,0xFF,0xFF,
-    0xFF,0xEB,0xFF,0xFF,0xFF,0xF7,0xFF,0xE7, 0xFF,0xE7,0xFF,0xE7,0xFF,0xFF,0xFF,0xFF
+    0xFF,0xEB,0xFF,0xFF,0xFF,0xF7,0xFF,0xE7, 0xFF,0xE7,0xFF,0xE7,0xFF,0xFF,0xFF,0xFF,
+
+    // 28-31: Ancient Ruins
+    0x00,0x00,0x1F,0x1F,0x3F,0x20,0x1F,0x1F, 0x0E,0x0A,0x0E,0x0A,0x0E,0x0A,0x0E,0x0A,
+    0x00,0x00,0xF8,0xF8,0xFC,0x04,0xF8,0xF8, 0x70,0x50,0x70,0x50,0x70,0x50,0x70,0x50,
+    0x0E,0x0A,0x0E,0x0A,0x1F,0x1F,0x3F,0x20, 0x7F,0x40,0x00,0x00,0x04,0x00,0x0A,0x00,
+    0x70,0x50,0x70,0x50,0xF8,0xF8,0xFC,0x04, 0xFE,0x02,0x00,0x00,0x20,0x00,0x50,0x00
 };
 
 // 8x16 Double-Height Sprites
 const uint8_t spr_tiles[] = {
-    // 0-1: Corner Bracket Cursor (top & bottom)
+    // 0-1: Corner Bracket Cursor
     0xF0,0xF0,0x80,0x80,0x80,0x80,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
     0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x80,0x80,0x80,0x80,0xF0,0xF0,
 
-    // 2-3: Settler (Flag + Covered Wagon)
+    // 2-3: Settler
     0x1C,0x1C,0x14,0x1C,0x1C,0x1C,0x10,0x10, 0x10,0x10,0x3C,0x24,0x7E,0x42,0xFF,0x81,
     0xFF,0xBD,0xFF,0x81,0xFF,0xFF,0x7E,0x7E, 0x66,0x42,0x66,0x42,0x00,0x00,0x00,0x00,
 
-    // 4-5: Player Warrior (Plumed Helm, Sword & Shield)
+    // 4-5: Player Warrior
     0x18,0x18,0x3C,0x24,0x3C,0x3C,0x18,0x18, 0x40,0x40,0x7E,0x5A,0xFF,0xDB,0xFF,0xDB,
     0x7E,0x5A,0x3C,0x3C,0x3C,0x24,0x24,0x24, 0x24,0x24,0x66,0x66,0x00,0x00,0x00,0x00,
 
-    // 6-7: Player Archer (Hooded Ranger & Longbow)
+    // 6-7: Player Archer
     0x18,0x18,0x3C,0x24,0x3C,0x3C,0x18,0x18, 0x3E,0x3E,0x7D,0x59,0x7D,0x7D,0xFF,0xD9,
     0x7D,0x7D,0x3E,0x3E,0x3C,0x24,0x24,0x24, 0x24,0x24,0x66,0x66,0x00,0x00,0x00,0x00,
 
-    // 8-9: AI Warlord (Horned Helm & Battleaxe)
+    // 8-9: AI Warlord
     0x81,0x81,0xC3,0x81,0x7E,0x3C,0x5A,0x7E, 0x3C,0x3C,0xFF,0xDB,0xFF,0xFF,0xDB,0xFF,
     0x7E,0x7E,0x3C,0x3C,0x3C,0x24,0x24,0x24, 0x66,0x66,0xE7,0xE7,0x00,0x00,0x00,0x00
 };
@@ -83,16 +88,16 @@ typedef struct {
 } Unit;
 
 typedef struct {
-    uint8_t active, owner, x, y;
+    uint8_t active, owner, x, y, has_library;
 } City;
 
 uint8_t world[MAP_H][MAP_W] = {
-    {4,4,1,1,2,2,3,3,4,4},
+    {4,4,1,7,2,2,3,3,4,4},
     {4,1,1,2,1,1,2,3,1,4},
     {1,1,2,1,1,4,1,1,1,1},
     {1,2,1,1,4,4,1,2,1,3},
     {3,1,2,1,1,1,1,1,2,1},
-    {1,1,1,1,4,1,2,1,1,1},
+    {1,7,1,1,4,1,2,1,1,1},
     {4,1,3,2,1,1,1,2,1,4},
     {4,4,3,3,2,1,1,1,4,4}
 };
@@ -103,13 +108,14 @@ City cities[MAX_CITIES];
 uint8_t cur_x = 2, cur_y = 2;
 int8_t selected_unit = -1;
 uint16_t turn = 1;
-uint16_t prod = 6, science = 0;
+uint16_t prod = 6, science = 4;
 
 uint8_t tech_unlocked = 0;
 uint8_t ui_mode = 0;
 uint8_t menu_idx = 0;
 uint8_t game_over = 0;
 uint8_t anim_timer = 0;
+uint8_t event_msg = 0;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
 
@@ -119,6 +125,29 @@ int8_t unit_at(uint8_t x, uint8_t y) {
         if (units[i].active && units[i].x == x && units[i].y == y) return i;
     }
     return -1;
+}
+
+int8_t city_at(uint8_t x, uint8_t y) {
+    uint8_t i;
+    for (i = 0; i < MAX_CITIES; i++) {
+        if (cities[i].active && cities[i].x == x && cities[i].y == y) return i;
+    }
+    return -1;
+}
+
+uint8_t count_adj_terrain(uint8_t cx, uint8_t cy, uint8_t terrain) {
+    uint8_t count = 0;
+    int8_t dx, dy;
+    for (dy = -1; dy <= 1; dy++) {
+        for (dx = -1; dx <= 1; dx++) {
+            int8_t nx = (int8_t)cx + dx;
+            int8_t ny = (int8_t)cy + dy;
+            if (nx >= 0 && nx < MAP_W && ny >= 0 && ny < MAP_H) {
+                if (world[ny][nx] == terrain) count++;
+            }
+        }
+    }
+    return count;
 }
 
 void hide_all_sprites(void) {
@@ -183,6 +212,7 @@ void clear_screen(void) {
 }
 
 void draw_hud(void) {
+    int8_t hover_u = unit_at(cur_x, cur_y);
     gotoxy(0, 0);
     printf("T:%u P:%u S:%u T%u/3   ", turn, prod, science, tech_unlocked);
     gotoxy(0, 1);
@@ -190,13 +220,23 @@ void draw_hud(void) {
         printf("VICTORY! EMPIRE WON ");
     } else if (game_over == 2) {
         printf("DEFEAT! CAPITAL LOST");
+    } else if (event_msg == 1) {
+        printf("RUINS! +10S +5P!    ");
+    } else if (event_msg == 2) {
+        printf("CITY FOUNDED!       ");
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
-        if (u->type == 1) printf("SETTLER HP:%u B=City ", u->hp);
-        else if (u->type == 2) printf("WARRIOR HP:%u A=Mv/At", u->hp);
-        else printf("ARCHER HP:%u Rng:2   ", u->hp);
+        if (u->type == 1) printf("SETTLER: A=Mv B=City");
+        else if (u->type == 2) printf("WARRIOR: A=Mv/At B=X");
+        else printf("ARCHER: Rng2 A=At   ");
+    } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == 1) {
+        printf("SETTLER: A=Sel B=Cty");
     } else if (world[cur_y][cur_x] == 5) {
         printf("CITY: B=Build SEL=Tc");
+    } else if (world[cur_y][cur_x] == 7) {
+        printf("RUINS: Move for +10S");
+    } else if (world[cur_y][cur_x] == 3) {
+        printf("MTN: +3 Sci if next ");
     } else {
         printf("A:Sel SEL:Tech ST:En");
     }
@@ -226,38 +266,47 @@ void draw_tech_menu(void) {
 }
 
 void draw_city_menu(void) {
+    int8_t c_idx = city_at(cur_x, cur_y);
+    uint8_t has_lib = (c_idx != -1) ? cities[c_idx].has_library : 0;
+
     clear_screen();
     gotoxy(0, 1); printf("== CITY PRODUCTION ==");
     gotoxy(0, 2); printf("Production: %u", prod);
 
-    gotoxy(0, 5);
+    gotoxy(0, 4);
     printf("%c1.Warrior (6P)", (menu_idx==0)?'>':' ');
-    gotoxy(2, 6); printf("Melee HP:%u ATK:%u", (tech_unlocked>=3)?4:3, (tech_unlocked>=3)?3:2);
+    gotoxy(2, 5); printf("Melee HP:%u ATK:%u", (tech_unlocked>=3)?4:3, (tech_unlocked>=3)?3:2);
 
-    gotoxy(0, 8);
+    gotoxy(0, 7);
     printf("%c2.Archer  (8P)", (menu_idx==1)?'>':' ');
-    gotoxy(2, 9); printf("%s", (tech_unlocked>=1)?"Ranged 2-Tile Atk":"[Needs Archery]");
+    gotoxy(2, 8); printf("%s", (tech_unlocked>=1)?"Ranged 2-Tile Atk":"[Needs Archery]");
 
-    gotoxy(0, 11);
+    gotoxy(0, 10);
     printf("%c3.Settler (10P)", (menu_idx==2)?'>':' ');
-    gotoxy(2, 12); printf("Founds a New City");
+    gotoxy(2, 11); printf("Founds a New City");
+
+    gotoxy(0, 13);
+    printf("%c4.Library (8P) %s", (menu_idx==3)?'>':' ', has_lib ? "[OK]" : "");
+    gotoxy(2, 14); printf("+4 Science/Turn!");
 
     gotoxy(0, 16); printf("A:Build     B:Back");
 }
 
-void found_city(uint8_t owner, uint8_t x, uint8_t y) {
+uint8_t found_city(uint8_t owner, uint8_t x, uint8_t y) {
     uint8_t i;
-    if (world[y][x] == 4) return;
+    if (world[y][x] == 4 || world[y][x] == 5 || world[y][x] == 6) return 0;
     for (i = 0; i < MAX_CITIES; i++) {
         if (!cities[i].active) {
             cities[i].active = 1;
             cities[i].owner = owner;
             cities[i].x = x;
             cities[i].y = y;
+            cities[i].has_library = 0;
             world[y][x] = (owner == 1) ? 5 : 6;
-            break;
+            return 1;
         }
     }
+    return 0;
 }
 
 void spawn_unit(uint8_t owner, uint8_t type, uint8_t x, uint8_t y) {
@@ -280,14 +329,28 @@ void spawn_unit(uint8_t owner, uint8_t type, uint8_t x, uint8_t y) {
     }
 }
 
+void check_ruins(uint8_t x, uint8_t y) {
+    if (world[y][x] == 7) {
+        world[y][x] = 1;
+        science += 10;
+        prod += 5;
+        event_msg = 1;
+        draw_map();
+    }
+}
+
 void end_turn(void) {
     uint8_t i;
     turn++;
+    event_msg = 0;
 
     for (i = 0; i < MAX_CITIES; i++) {
         if (cities[i].active && cities[i].owner == 1) {
-            prod += 4;
-            science += 4;
+            uint8_t mtn_bonus = count_adj_terrain(cities[i].x, cities[i].y, 3) * 3;
+            uint8_t for_bonus = count_adj_terrain(cities[i].x, cities[i].y, 2) * 2;
+            uint8_t lib_bonus = cities[i].has_library ? 4 : 0;
+            prod += 4 + for_bonus;
+            science += 4 + mtn_bonus + lib_bonus;
         }
     }
 
@@ -339,7 +402,7 @@ void main(void) {
     uint8_t i;
 
     SPRITES_8x16;
-    set_bkg_data(TILE_OFFSET, 28, bg_tiles);
+    set_bkg_data(TILE_OFFSET, 32, bg_tiles);
     set_sprite_data(0, 10, spr_tiles);
 
     spawn_unit(1, 1, 2, 2);
@@ -361,6 +424,7 @@ void main(void) {
         anim_timer++;
 
         if (pressed && !game_over) {
+            event_msg = 0;
             if (ui_mode == 0) {
                 if ((pressed & J_LEFT) && cur_x > 0) cur_x--;
                 if ((pressed & J_RIGHT) && cur_x < MAP_W - 1) cur_x++;
@@ -398,6 +462,7 @@ void main(void) {
                                         units[target_u].active = 0;
                                         u->x = cur_x;
                                         u->y = cur_y;
+                                        check_ruins(cur_x, cur_y);
                                     } else {
                                         units[target_u].hp -= atk;
                                         if (u->hp > 1) u->hp -= 1;
@@ -407,6 +472,7 @@ void main(void) {
                                     u->x = cur_x;
                                     u->y = cur_y;
                                     u->moves = 0;
+                                    check_ruins(cur_x, cur_y);
                                     if (world[cur_y][cur_x] == 6) game_over = 1;
                                 }
                             }
@@ -415,17 +481,32 @@ void main(void) {
                     }
                     draw_hud();
                 } else if (pressed & J_B) {
+                    int8_t hover_u = unit_at(cur_x, cur_y);
+                    int8_t settler_idx = -1;
+
                     if (selected_unit != -1 && units[selected_unit].type == 1) {
-                        found_city(1, units[selected_unit].x, units[selected_unit].y);
-                        units[selected_unit].active = 0;
-                        selected_unit = -1;
-                        draw_map();
+                        settler_idx = selected_unit;
+                    } else if (hover_u != -1 && units[hover_u].owner == 1 && units[hover_u].type == 1) {
+                        settler_idx = hover_u;
+                    }
+
+                    if (settler_idx != -1) {
+                        if (found_city(1, units[settler_idx].x, units[settler_idx].y)) {
+                            units[settler_idx].active = 0;
+                            selected_unit = -1;
+                            event_msg = 2;
+                            draw_map();
+                        }
                         draw_hud();
                     } else if (world[cur_y][cur_x] == 5) {
+                        selected_unit = -1;
                         ui_mode = 2;
                         menu_idx = 0;
                         update_sprites();
                         draw_city_menu();
+                    } else if (selected_unit != -1) {
+                        selected_unit = -1;
+                        draw_hud();
                     }
                 } else if (pressed & J_START) {
                     end_turn();
@@ -461,17 +542,21 @@ void main(void) {
                 }
             }
             else if (ui_mode == 2) {
+                int8_t c_idx = city_at(cur_x, cur_y);
                 if ((pressed & J_UP) && menu_idx > 0) menu_idx--;
-                if ((pressed & J_DOWN) && menu_idx < 2) menu_idx++;
-                if (pressed & J_A && unit_at(cur_x, cur_y) == -1) {
-                    if (menu_idx == 0 && prod >= 6) {
+                if ((pressed & J_DOWN) && menu_idx < 3) menu_idx++;
+                if (pressed & J_A) {
+                    if (menu_idx == 0 && prod >= 6 && unit_at(cur_x, cur_y) == -1) {
                         prod -= 6; spawn_unit(1, 2, cur_x, cur_y);
                         ui_mode = 0;
-                    } else if (menu_idx == 1 && tech_unlocked >= 1 && prod >= 8) {
+                    } else if (menu_idx == 1 && tech_unlocked >= 1 && prod >= 8 && unit_at(cur_x, cur_y) == -1) {
                         prod -= 8; spawn_unit(1, 3, cur_x, cur_y);
                         ui_mode = 0;
-                    } else if (menu_idx == 2 && prod >= 10) {
+                    } else if (menu_idx == 2 && prod >= 10 && unit_at(cur_x, cur_y) == -1) {
                         prod -= 10; spawn_unit(1, 1, cur_x, cur_y);
+                        ui_mode = 0;
+                    } else if (menu_idx == 3 && prod >= 8 && c_idx != -1 && !cities[c_idx].has_library) {
+                        prod -= 8; cities[c_idx].has_library = 1;
                         ui_mode = 0;
                     }
                 }
