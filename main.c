@@ -155,7 +155,6 @@ uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t game_over = 0;
 uint8_t anim_timer = 0;
-uint8_t move_repeat = 0;
 uint8_t event_msg = 0;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
@@ -221,16 +220,8 @@ void hide_all_sprites(void) {
     for (i = 0; i < 24; i++) move_sprite(i, 0, 0);
 }
 
-void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
-    uint8_t base = TILE_OFFSET + (tile_id * 4);
-    uint8_t t0 = base, t1 = base + 1, t2 = base + 2, t3 = base + 3;
-    set_bkg_tiles(sx,     sy,     1, 1, &t0);
-    set_bkg_tiles(sx + 1, sy,     1, 1, &t1);
-    set_bkg_tiles(sx,     sy + 1, 1, 1, &t2);
-    set_bkg_tiles(sx + 1, sy + 1, 1, 1, &t3);
-
+void set_tile_pal_2x2(uint8_t sx, uint8_t sy, uint8_t pal) {
     if (_cpu == CGB_TYPE) {
-        uint8_t pal = terrain_pal[tile_id];
         VBK_REG = 1;
         set_bkg_tiles(sx,     sy,     1, 1, &pal);
         set_bkg_tiles(sx + 1, sy,     1, 1, &pal);
@@ -238,6 +229,16 @@ void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
         set_bkg_tiles(sx + 1, sy + 1, 1, 1, &pal);
         VBK_REG = 0;
     }
+}
+
+void draw_meta_tile(uint8_t tile_id, uint8_t sx, uint8_t sy) {
+    uint8_t base = TILE_OFFSET + (tile_id * 4);
+    uint8_t t0 = base, t1 = base + 1, t2 = base + 2, t3 = base + 3;
+    set_bkg_tiles(sx,     sy,     1, 1, &t0);
+    set_bkg_tiles(sx + 1, sy,     1, 1, &t1);
+    set_bkg_tiles(sx,     sy + 1, 1, 1, &t2);
+    set_bkg_tiles(sx + 1, sy + 1, 1, 1, &t3);
+    set_tile_pal_2x2(sx, sy, terrain_pal[tile_id]);
 }
 
 void draw_map(void) {
@@ -318,6 +319,7 @@ void update_sprites(void) {
 void clear_screen(void) {
     uint8_t y, x;
     uint8_t blank = 0;
+    uint8_t zero = 0;
     cam_x = 0;
     cam_y = 0;
     move_bkg(0, 0);
@@ -326,7 +328,7 @@ void clear_screen(void) {
             set_bkg_tiles(x, y, 1, 1, &blank);
             if (_cpu == CGB_TYPE) {
                 VBK_REG = 1;
-                set_bkg_tiles(x, y, 1, 1, &blank);
+                set_bkg_tiles(x, y, 1, 1, &zero);
                 VBK_REG = 0;
             }
         }
@@ -662,25 +664,10 @@ void main(void) {
     while (1) {
         uint8_t keys = joypad();
         uint8_t pressed = keys & ~prev_keys;
-        uint8_t dpad_step = 0;
         prev_keys = keys;
         anim_timer++;
 
-        if (ui_mode == 0 && (keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN))) {
-            if (pressed & (J_LEFT | J_RIGHT | J_UP | J_DOWN)) {
-                dpad_step = keys;
-                move_repeat = 14;
-            } else if (move_repeat > 0) {
-                move_repeat--;
-            } else {
-                dpad_step = keys;
-                move_repeat = 6;
-            }
-        } else {
-            move_repeat = 0;
-        }
-
-        if (pressed || dpad_step) {
+        if (pressed) {
             if (ui_mode == 3) {
                 if ((pressed & J_UP) && menu_idx > 0) {
                     menu_idx--;
@@ -715,12 +702,12 @@ void main(void) {
                 }
             }
             else if (ui_mode == 0) {
-                if (dpad_step) {
+                if (pressed & (J_LEFT | J_RIGHT | J_UP | J_DOWN)) {
                     event_msg = 0;
-                    if ((dpad_step & J_LEFT) && cur_x > 0) cur_x--;
-                    if ((dpad_step & J_RIGHT) && cur_x < MAP_W - 1) cur_x++;
-                    if ((dpad_step & J_UP) && cur_y > 1) cur_y--;
-                    if ((dpad_step & J_DOWN) && cur_y < MAP_H - 1) cur_y++;
+                    if ((pressed & J_LEFT) && cur_x > 0) cur_x--;
+                    if ((pressed & J_RIGHT) && cur_x < MAP_W - 1) cur_x++;
+                    if ((pressed & J_UP) && cur_y > 1) cur_y--;
+                    if ((pressed & J_DOWN) && cur_y < MAP_H - 1) cur_y++;
                     update_camera();
                     draw_hud();
                 }
