@@ -1,6 +1,6 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
-#include <gbdk/console.h>
+#include <gbdk/font.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -630,9 +630,9 @@ void main(void) {
     uint8_t prev_keys = 0;
     uint8_t i;
 
-    // Force GBDK to initialize the built-in ASCII font tiles in VRAM (0..127)
-    gotoxy(0, 0);
-    printf(" ");
+    // Explicitly load the GBDK ASCII font into VRAM tiles 0..127
+    font_init();
+    font_load(font_ibm);
 
     SPRITES_8x16;
     if (_cpu == CGB_TYPE) {
