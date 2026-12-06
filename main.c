@@ -87,13 +87,25 @@ const char *civ_bonus2[NUM_CIVS] = {
     "+1 PROD PER CITY/TURN",
     "+2 EXTRA LIB SCIENCE",
     "+4 STARTING PROD & +1 ATK",
-    "SETTLERS 8P & +1 CITY DEF"
+    "SETTLERS -2P & +1 CITY DEF"
 };
 
 const char *map_size_names[3] = {
     "SMALL  (16X16)",
     "MEDIUM (24X24)",
     "LARGE  (32X32)"
+};
+
+const char *game_pace_names[3] = {
+    "QUICK    (0.75X)",
+    "STANDARD (1.0X) ",
+    "EPIC     (1.5X) "
+};
+
+const char *game_pace_descs[3] = {
+    "25% CHEAPER TECHS & UNITS",
+    "BALANCED CLASSIC PACING",
+    "50% HIGHER TECH/PROD COSTS"
 };
 
 const uint8_t map_dims[3] = { 16, 24, 32 };
@@ -300,14 +312,14 @@ const uint16_t bass_notes[32] = {
     N_C3, N_REST, N_C3, N_REST,   N_A2, N_REST, N_D3, N_REST
 };
 
-const uint16_t tech_costs[NUM_TECHS] = { 15, 25, 30, 40, 55, 80 };
-const char *tech_names[NUM_TECHS] = {
-    "1. ARCHERY (15S)",
-    "2. SAILING (25S)",
-    "3. MASONRY (30S)",
-    "4. IRONWRK (40S)",
-    "5. MATH    (55S)",
-    "6. SCI WIN (80S)"
+const uint16_t base_tech_costs[NUM_TECHS] = { 15, 25, 30, 40, 55, 80 };
+const char *tech_labels[NUM_TECHS] = {
+    "1. ARCHERY",
+    "2. SAILING",
+    "3. MASONRY",
+    "4. IRONWRK",
+    "5. MATH   ",
+    "6. SCI WIN"
 };
 const char *tech_descs[NUM_TECHS] = {
     "UNLOCKS ARCHER & HORSEMAN",
@@ -341,6 +353,7 @@ typedef struct {
     uint8_t ai_civ;
     uint8_t tech_unlocked;
     uint8_t hard_mode;
+    uint8_t game_pace;
     uint32_t rng_state;
     uint8_t world[MAX_MAP_H][MAX_MAP_W];
     uint8_t fog[MAX_MAP_H][MAX_MAP_W];
@@ -355,6 +368,7 @@ Unit units[MAX_UNITS];
 City cities[MAX_CITIES];
 
 uint8_t map_size_idx = 0; // 0=16x16, 1=24x24, 2=32x32
+uint8_t game_pace = 1;    // 0=Quick (0.75x), 1=Standard (1.0x), 2=Epic (1.5x)
 uint8_t cur_map_w = 16;
 uint8_t cur_map_h = 16;
 
@@ -416,6 +430,39 @@ uint8_t sfx_hold = 0;
 uint32_t rng_state = 0x12345678u;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
+
+// Dynamic cost scaling by Game Pace (Tutorial always uses Standard 1.0x)
+uint16_t scale_cost(uint16_t base_cost) {
+    if (tutorial_mode || game_pace == 1) return base_cost;
+    if (game_pace == 0) {
+        uint16_t v = (base_cost * 3 + 2) / 4; // 0.75x rounded
+        return (v < 1) ? 1 : v;
+    }
+    return (base_cost * 3 + 1) / 2; // 1.5x rounded
+}
+
+uint16_t get_tech_cost(uint8_t tech_idx) {
+    if (tech_idx >= NUM_TECHS) return 999;
+    return scale_cost(base_tech_costs[tech_idx]);
+}
+
+uint16_t get_unit_prod_cost(uint8_t build_idx, uint8_t actor_civ) {
+    uint16_t base = 6;
+    if (build_idx == 0) base = 4;       // Scout
+    else if (build_idx == 1) base = 6;  // Warrior
+    else if (build_idx == 2) base = 8;  // Archer
+    else if (build_idx == 3) base = 9;  // Horseman
+    else if (build_idx == 4) base = (actor_civ == CIV_EGYPT) ? 8 : 10; // Settler
+    else if (build_idx == 5) base = 10; // Swordsman
+    else if (build_idx == 6) base = 12; // Catapult
+    else if (build_idx == 7) base = 14; // Knight
+    return scale_cost(base);
+}
+
+uint16_t get_bldg_prod_cost(uint8_t bldg_idx) {
+    uint16_t base = (bldg_idx == 0) ? 8 : 10; // Library=8, Granary=10, Walls=10
+    return scale_cost(base);
+}
 
 uint32_t next_rand(void) {
     uint32_t x = rng_state;
@@ -549,7 +596,7 @@ uint8_t check_save_exists(void) {
     SaveData sd;
     sram_read_bytes(0, &sd, sizeof(SaveData));
     if (sd.magic[0] != 'P' || sd.magic[1] != 'C' || sd.magic[2] != 'I' ||
-        sd.magic[3] != 'V' || sd.magic[4] != '2' || sd.magic[5] != '6') {
+        sd.magic[3] != 'V' || sd.magic[4] != '2' || sd.magic[5] != '7') {
         has_save_file = 0;
         return 0;
     }
@@ -557,7 +604,7 @@ uint8_t check_save_exists(void) {
         has_save_file = 0;
         return 0;
     }
-    if (sd.map_size_idx > 2 || sd.player_civ >= NUM_CIVS) {
+    if (sd.map_size_idx > 2 || sd.player_civ >= NUM_CIVS || sd.game_pace > 2) {
         has_save_file = 0;
         return 0;
     }
@@ -574,7 +621,7 @@ void save_game_to_sram(void) {
     uint16_t x, y, i;
 
     sd.magic[0] = 'P'; sd.magic[1] = 'C'; sd.magic[2] = 'I'; sd.magic[3] = 'V';
-    sd.magic[4] = '2'; sd.magic[5] = '6'; sd.magic[6] = 0;   sd.magic[7] = 0;
+    sd.magic[4] = '2'; sd.magic[5] = '7'; sd.magic[6] = 0;   sd.magic[7] = 0;
     sd.map_size_idx = map_size_idx;
     sd.cur_map_w = cur_map_w;
     sd.cur_map_h = cur_map_h;
@@ -588,6 +635,7 @@ void save_game_to_sram(void) {
     sd.ai_civ = ai_civ;
     sd.tech_unlocked = tech_unlocked[1];
     sd.hard_mode = hard_mode;
+    sd.game_pace = game_pace;
     sd.rng_state = rng_state;
 
     for (y = 0; y < MAX_MAP_H; y++) {
@@ -630,6 +678,7 @@ uint8_t load_game_from_sram(void) {
     tech_unlocked[1] = sd.tech_unlocked;
     tech_unlocked[2] = 0;
     hard_mode = sd.hard_mode;
+    game_pace = sd.game_pace;
     rng_state = sd.rng_state;
 
     for (y = 0; y < MAX_MAP_H; y++) {
@@ -1434,16 +1483,20 @@ void draw_setup_screen(void) {
     print_at(4, 3, buf);
 
     sprintf(buf, "%cMAP SIZE: %s", (menu_idx == 0) ? '>' : ' ', map_size_names[map_size_idx]);
-    print_at(3, 6, buf);
-    if (map_size_idx == 0) print_at(5, 7, "2 AI CITADELS / FAST GAME");
-    else if (map_size_idx == 1) print_at(5, 7, "3 AI CITADELS / BALANCED");
-    else print_at(5, 7, "4 AI CITADELS / EPIC WAR");
+    print_at(2, 5, buf);
+    if (map_size_idx == 0) print_at(4, 6, "2 AI CITADELS / FAST GAME");
+    else if (map_size_idx == 1) print_at(4, 6, "3 AI CITADELS / BALANCED");
+    else print_at(4, 6, "4 AI CITADELS / EPIC WAR");
 
     sprintf(buf, "%cDIFFICULTY: %s", (menu_idx == 1) ? '>' : ' ', hard_mode ? "HARD  " : "NORMAL");
-    print_at(3, 10, buf);
-    print_at(5, 11, hard_mode ? "STRONGER AI UNITS & PROD" : "STANDARD AI OPPONENT");
+    print_at(2, 8, buf);
+    print_at(4, 9, hard_mode ? "STRONGER AI UNITS & PROD" : "STANDARD AI OPPONENT");
 
-    print_at(3, 14, (menu_idx == 2) ? "> LAUNCH CAMPAIGN!" : "  LAUNCH CAMPAIGN!");
+    sprintf(buf, "%cGAME PACE: %s", (menu_idx == 2) ? '>' : ' ', game_pace_names[game_pace]);
+    print_at(2, 11, buf);
+    print_at(4, 12, game_pace_descs[game_pace]);
+
+    print_at(2, 15, (menu_idx == 3) ? "> LAUNCH CAMPAIGN!" : "  LAUNCH CAMPAIGN!");
 
     print_at(2, 18, "L/R OR A:CHANGE   B:CIV SELECT");
 }
@@ -1463,20 +1516,24 @@ void draw_link_lobby(void) {
     print_at(2, 5, buf);
 
     if (is_host) {
-        sprintf(buf, "MAP SIZE: %s (L/R)", map_size_names[map_size_idx]);
+        sprintf(buf, "MAP: %s (L/R)", map_size_names[map_size_idx]);
         print_at(2, 7, buf);
+        sprintf(buf, "PACE: %s (SEL)", game_pace_names[game_pace]);
+        print_at(2, 8, buf);
         if (peer_ready) {
             sprintf(buf, "P2 JOINED! (%s)", civ_names[peer_civ]);
-            print_at(2, 10, buf);
-            print_at(2, 12, "PRESS A TO LAUNCH MATCH!");
+            print_at(2, 11, buf);
+            print_at(2, 13, "PRESS A TO LAUNCH MATCH!");
         } else {
-            print_at(2, 10, "WAITING FOR PLAYER 2...");
-            print_at(2, 11, "OPEN LINK IN LINKBOY MENU");
+            print_at(2, 11, "WAITING FOR PLAYER 2...");
+            print_at(2, 12, "OPEN LINK IN LINKBOY MENU");
         }
     } else {
         if (peer_ready) {
             sprintf(buf, "HOST P1: %s (%UX%U)", civ_names[peer_civ],
                     map_dims[map_size_idx], map_dims[map_size_idx]);
+            print_at(2, 7, buf);
+            sprintf(buf, "PACE: %s", game_pace_names[game_pace]);
             print_at(2, 8, buf);
             print_at(2, 11, "CONNECTED! WAITING FOR");
             print_at(2, 12, "HOST TO PRESS A...");
@@ -1659,8 +1716,9 @@ void draw_tech_menu(void) {
         t = tech_scroll + row_idx;
         if (t >= NUM_TECHS) break;
         uint8_t y = 4 + row_idx * 3;
-        sprintf(buf, "%c%s %s", (menu_idx == t) ? '>' : ' ',
-                tech_names[t], (my_tech > t) ? "[DONE]" : "");
+        uint16_t t_cost = get_tech_cost(t);
+        sprintf(buf, "%c%s (%uS) %s", (menu_idx == t) ? '>' : ' ',
+                tech_labels[t], t_cost, (my_tech > t) ? "[DONE]" : "");
         print_at(2, y, buf);
         print_at(5, y + 1, tech_descs[t]);
     }
@@ -1673,7 +1731,6 @@ void draw_city_menu(void) {
     uint8_t bldgs = (c_idx != -1) ? cities[c_idx].buildings : 0;
     uint8_t my_tech = tech_unlocked[my_player_id];
     uint8_t lib_sci = ((my_tech >= 5) ? 6 : 4) + ((player_civ == CIV_GREECE) ? 2 : 0);
-    uint8_t settler_cost = (player_civ == CIV_EGYPT) ? 8 : 10;
 
     uint8_t inf_hp_b = ((my_tech >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0);
     uint8_t inf_atk_b = ((my_tech >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0)
@@ -1698,34 +1755,35 @@ void draw_city_menu(void) {
             item = city_scroll + row_idx;
             if (item >= NUM_UNIT_BUILD_ITEMS) break;
             uint8_t y = 5 + row_idx * 3;
+            uint16_t u_cost = get_unit_prod_cost(item, player_civ);
 
             if (item == 0) {
-                sprintf(item_line, "%c1. SCOUT     (4P)", (menu_idx == item) ? '>' : ' ');
+                sprintf(item_line, "%c1. SCOUT     (%uP)", (menu_idx == item) ? '>' : ' ', u_cost);
                 sprintf(desc_line, "HP:%u ATK:%u MV:2 SIGHT:2", 2 + all_hp_b, 1 + all_atk_b);
             } else if (item == 1) {
-                sprintf(item_line, "%c2. WARRIOR   (6P)", (menu_idx == item) ? '>' : ' ');
+                sprintf(item_line, "%c2. WARRIOR   (%uP)", (menu_idx == item) ? '>' : ' ', u_cost);
                 sprintf(desc_line, "HP:%u ATK:%u MV:1", 3 + inf_hp_b, 2 + inf_atk_b);
             } else if (item == 2) {
-                sprintf(item_line, "%c3. ARCHER    (8P)", (menu_idx == item) ? '>' : ' ');
+                sprintf(item_line, "%c3. ARCHER    (%uP)", (menu_idx == item) ? '>' : ' ', u_cost);
                 if (my_tech >= 1) sprintf(desc_line, "HP:%u ATK:%u RNG:2", 2 + all_hp_b, 2 + all_atk_b);
                 else sprintf(desc_line, "REQUIRES ARCHERY (T1)");
             } else if (item == 3) {
-                sprintf(item_line, "%c4. HORSEMAN  (9P)", (menu_idx == item) ? '>' : ' ');
+                sprintf(item_line, "%c4. HORSEMAN  (%uP)", (menu_idx == item) ? '>' : ' ', u_cost);
                 if (my_tech >= 1) sprintf(desc_line, "HP:%u ATK:%u MV:2 CAVALRY", 3 + all_hp_b, 3 + all_atk_b);
                 else sprintf(desc_line, "REQUIRES ARCHERY (T1)");
             } else if (item == 4) {
-                sprintf(item_line, "%c5. SETTLER  (%uP)", (menu_idx == item) ? '>' : ' ', settler_cost);
+                sprintf(item_line, "%c5. SETTLER   (%uP)", (menu_idx == item) ? '>' : ' ', u_cost);
                 sprintf(desc_line, "FOUNDS A NEW CITY");
             } else if (item == 5) {
-                sprintf(item_line, "%c6. SWORDSMAN(10P)", (menu_idx == item) ? '>' : ' ');
+                sprintf(item_line, "%c6. SWORDSMAN (%uP)", (menu_idx == item) ? '>' : ' ', u_cost);
                 if (my_tech >= 4) sprintf(desc_line, "HP:%u ATK:%u HEAVY INF", 3 + inf_hp_b, 3 + inf_atk_b);
                 else sprintf(desc_line, "REQUIRES IRONWRK (T4)");
             } else if (item == 6) {
-                sprintf(item_line, "%c7. CATAPULT (12P)", (menu_idx == item) ? '>' : ' ');
+                sprintf(item_line, "%c7. CATAPULT  (%uP)", (menu_idx == item) ? '>' : ' ', u_cost);
                 if (my_tech >= 5) sprintf(desc_line, "HP:%u ATK:%u RNG:2 SIEGE", 3 + all_hp_b, 4 + all_atk_b);
                 else sprintf(desc_line, "REQUIRES MATH (T5)");
             } else {
-                sprintf(item_line, "%c8. KNIGHT   (14P)", (menu_idx == item) ? '>' : ' ');
+                sprintf(item_line, "%c8. KNIGHT    (%uP)", (menu_idx == item) ? '>' : ' ', u_cost);
                 if (my_tech >= 5) sprintf(desc_line, "HP:%u ATK:%u MV:2 HVY CAV", 4 + all_hp_b, 4 + all_atk_b);
                 else sprintf(desc_line, "REQUIRES MATH (T5)");
             }
@@ -1737,17 +1795,18 @@ void draw_city_menu(void) {
         print_at(2, 3, " 1. UNITS    >[2. BUILDINGS]");
         for (row_idx = 0; row_idx < NUM_BLDG_BUILD_ITEMS; row_idx++) {
             uint8_t y = 5 + row_idx * 3;
+            uint16_t b_cost = get_bldg_prod_cost(row_idx);
             if (row_idx == 0) {
-                sprintf(item_line, "%c1. LIBRARY   (8P) %s", (menu_idx == 0) ? '>' : ' ',
-                        (bldgs & BLDG_LIBRARY) ? "[DONE]" : "");
+                sprintf(item_line, "%c1. LIBRARY  (%uP) %s", (menu_idx == 0) ? '>' : ' ',
+                        b_cost, (bldgs & BLDG_LIBRARY) ? "[DONE]" : "");
                 sprintf(desc_line, "+%u SCIENCE PER TURN", lib_sci);
             } else if (row_idx == 1) {
-                sprintf(item_line, "%c2. GRANARY  (10P) %s", (menu_idx == 1) ? '>' : ' ',
-                        (bldgs & BLDG_GRANARY) ? "[DONE]" : "");
+                sprintf(item_line, "%c2. GRANARY  (%uP) %s", (menu_idx == 1) ? '>' : ' ',
+                        b_cost, (bldgs & BLDG_GRANARY) ? "[DONE]" : "");
                 sprintf(desc_line, "+2 PRODUCTION PER TURN");
             } else {
-                sprintf(item_line, "%c3. WALLS    (10P) %s", (menu_idx == 2) ? '>' : ' ',
-                        (bldgs & BLDG_WALLS) ? "[DONE]" : "");
+                sprintf(item_line, "%c3. WALLS    (%uP) %s", (menu_idx == 2) ? '>' : ' ',
+                        b_cost, (bldgs & BLDG_WALLS) ? "[DONE]" : "");
                 sprintf(desc_line, "+1 CITY DEFENSE & HEAL");
             }
             print_at(2, y, item_line);
@@ -2061,50 +2120,55 @@ void execute_city_build(uint8_t actor_id, uint8_t cx, uint8_t cy, uint8_t build_
     if (c_idx == -1 || cities[c_idx].owner != actor_id) return;
     uint8_t actor_civ = get_owner_civ(actor_id);
     uint8_t actor_tech = tech_unlocked[actor_id];
-    uint8_t settler_cost = (actor_civ == CIV_EGYPT) ? 8 : 10;
 
     if (build_code >= 16) {
-        if (build_code == 16 && prod[actor_id] >= 8 && !(cities[c_idx].buildings & BLDG_LIBRARY)) {
-            prod[actor_id] -= 8;
+        uint8_t bldg_idx = build_code - 16;
+        uint16_t b_cost = get_bldg_prod_cost(bldg_idx);
+        if (bldg_idx == 0 && prod[actor_id] >= b_cost && !(cities[c_idx].buildings & BLDG_LIBRARY)) {
+            prod[actor_id] -= b_cost;
             cities[c_idx].buildings |= BLDG_LIBRARY;
-        } else if (build_code == 17 && prod[actor_id] >= 10 && !(cities[c_idx].buildings & BLDG_GRANARY)) {
-            prod[actor_id] -= 10;
+        } else if (bldg_idx == 1 && prod[actor_id] >= b_cost && !(cities[c_idx].buildings & BLDG_GRANARY)) {
+            prod[actor_id] -= b_cost;
             cities[c_idx].buildings |= BLDG_GRANARY;
-        } else if (build_code == 18 && prod[actor_id] >= 10 && !(cities[c_idx].buildings & BLDG_WALLS)) {
-            prod[actor_id] -= 10;
+        } else if (bldg_idx == 2 && prod[actor_id] >= b_cost && !(cities[c_idx].buildings & BLDG_WALLS)) {
+            prod[actor_id] -= b_cost;
             cities[c_idx].buildings |= BLDG_WALLS;
         }
         return;
     }
 
-    if (unit_at(cx, cy) != -1) return;
+    if (unit_at(cx, cy) != -1 || build_code >= NUM_UNIT_BUILD_ITEMS) return;
 
-    if (build_code == 0 && prod[actor_id] >= 4) {
-        prod[actor_id] -= 4; spawn_unit(actor_id, UNIT_SCOUT, cx, cy);
-    } else if (build_code == 1 && prod[actor_id] >= 6) {
-        prod[actor_id] -= 6; spawn_unit(actor_id, UNIT_WARRIOR, cx, cy);
-    } else if (build_code == 2 && actor_tech >= 1 && prod[actor_id] >= 8) {
-        prod[actor_id] -= 8; spawn_unit(actor_id, UNIT_ARCHER, cx, cy);
+    uint16_t u_cost = get_unit_prod_cost(build_code, actor_civ);
+    if (prod[actor_id] < u_cost) return;
+
+    if (build_code == 0) {
+        prod[actor_id] -= u_cost; spawn_unit(actor_id, UNIT_SCOUT, cx, cy);
+    } else if (build_code == 1) {
+        prod[actor_id] -= u_cost; spawn_unit(actor_id, UNIT_WARRIOR, cx, cy);
+    } else if (build_code == 2 && actor_tech >= 1) {
+        prod[actor_id] -= u_cost; spawn_unit(actor_id, UNIT_ARCHER, cx, cy);
         if (tutorial_mode && tut_step == 5) tut_step = 6;
-    } else if (build_code == 3 && actor_tech >= 1 && prod[actor_id] >= 9) {
-        prod[actor_id] -= 9; spawn_unit(actor_id, UNIT_HORSEMAN, cx, cy);
-    } else if (build_code == 4 && prod[actor_id] >= settler_cost) {
-        prod[actor_id] -= settler_cost; spawn_unit(actor_id, UNIT_SETTLER, cx, cy);
-    } else if (build_code == 5 && actor_tech >= 4 && prod[actor_id] >= 10) {
-        prod[actor_id] -= 10; spawn_unit(actor_id, UNIT_SWORDSMAN, cx, cy);
-    } else if (build_code == 6 && actor_tech >= 5 && prod[actor_id] >= 12) {
-        prod[actor_id] -= 12; spawn_unit(actor_id, UNIT_CATAPULT, cx, cy);
-    } else if (build_code == 7 && actor_tech >= 5 && prod[actor_id] >= 14) {
-        prod[actor_id] -= 14; spawn_unit(actor_id, UNIT_KNIGHT, cx, cy);
+    } else if (build_code == 3 && actor_tech >= 1) {
+        prod[actor_id] -= u_cost; spawn_unit(actor_id, UNIT_HORSEMAN, cx, cy);
+    } else if (build_code == 4) {
+        prod[actor_id] -= u_cost; spawn_unit(actor_id, UNIT_SETTLER, cx, cy);
+    } else if (build_code == 5 && actor_tech >= 4) {
+        prod[actor_id] -= u_cost; spawn_unit(actor_id, UNIT_SWORDSMAN, cx, cy);
+    } else if (build_code == 6 && actor_tech >= 5) {
+        prod[actor_id] -= u_cost; spawn_unit(actor_id, UNIT_CATAPULT, cx, cy);
+    } else if (build_code == 7 && actor_tech >= 5) {
+        prod[actor_id] -= u_cost; spawn_unit(actor_id, UNIT_KNIGHT, cx, cy);
     }
 }
 
 void execute_research_tech(uint8_t actor_id, uint8_t tech_idx) {
     uint8_t i;
     if (tech_idx != tech_unlocked[actor_id] || tech_idx >= NUM_TECHS) return;
-    if (science[actor_id] < tech_costs[tech_idx]) return;
+    uint16_t t_cost = get_tech_cost(tech_idx);
+    if (science[actor_id] < t_cost) return;
 
-    science[actor_id] -= tech_costs[tech_idx];
+    science[actor_id] -= t_cost;
     tech_unlocked[actor_id]++;
 
     if (tutorial_mode && actor_id == 1 && tech_idx == 0 && tut_step == 4) {
@@ -2422,7 +2486,7 @@ void end_turn_singleplayer(void) {
 
     uint8_t dummy_x, dummy_y;
     uint8_t max_ai_cities = 5 + map_size_idx;
-    uint8_t ai_settler_cost = (ai_civ == CIV_EGYPT) ? 10 : 12;
+    uint16_t ai_settler_cost = scale_cost((ai_civ == CIV_EGYPT) ? 10 : 12);
     uint8_t can_expand = (count_cities(2) < max_ai_cities && count_units(2, UNIT_SETTLER) == 0 &&
                           find_ai_city_site(cur_map_w - 4, cur_map_h / 2, &dummy_x, &dummy_y));
 
@@ -2438,16 +2502,20 @@ void end_turn_singleplayer(void) {
         }
     } else {
         uint8_t recruit_type = UNIT_WARRIOR;
-        uint8_t recruit_cost = 8;
-        if (turn >= 14 && prod[2] >= 14) {
+        uint16_t recruit_cost = scale_cost(8);
+        uint16_t knight_cost = scale_cost(14);
+        uint16_t sword_cost = scale_cost(11);
+        uint16_t horse_cost = scale_cost(10);
+
+        if (turn >= 14 && prod[2] >= knight_cost) {
             recruit_type = UNIT_KNIGHT;
-            recruit_cost = 14;
-        } else if (turn >= 10 && prod[2] >= 11) {
+            recruit_cost = knight_cost;
+        } else if (turn >= 10 && prod[2] >= sword_cost) {
             recruit_type = UNIT_SWORDSMAN;
-            recruit_cost = 11;
-        } else if (turn >= 5 && prod[2] >= 10) {
+            recruit_cost = sword_cost;
+        } else if (turn >= 5 && prod[2] >= horse_cost) {
             recruit_type = UNIT_HORSEMAN;
-            recruit_cost = 10;
+            recruit_cost = horse_cost;
         }
 
         if (prod[2] >= recruit_cost) {
@@ -2537,7 +2605,8 @@ int main(void) {
                 uint8_t is_host = ((REG_SIOCNT_MP & 0x0004) == 0);
                 my_player_id = is_host ? 1 : 2;
                 if (is_host) {
-                    queue_link_packet(make_pkt(PKT_CONFIG, map_size_idx, player_civ));
+                    uint8_t cfg_packed = (map_size_idx & 0x03) | ((game_pace & 0x03) << 2);
+                    queue_link_packet(make_pkt(PKT_CONFIG, cfg_packed, player_civ));
                 } else {
                     queue_link_packet(make_pkt(PKT_HELLO, player_civ, 0));
                 }
@@ -2559,7 +2628,8 @@ int main(void) {
                         if (!peer_ready) { peer_ready = 1; play_sfx(4); }
                         draw_link_lobby();
                     } else if (!is_host && pkt_type == PKT_CONFIG) {
-                        map_size_idx = arg1 % 3;
+                        map_size_idx = (arg1 & 0x03) % 3;
+                        game_pace = ((arg1 >> 2) & 0x03) % 3;
                         peer_civ = arg2 % NUM_CIVS;
                         peer_ready = 1;
                         draw_link_lobby();
@@ -2703,7 +2773,7 @@ int main(void) {
                     menu_idx--;
                     play_sfx(1);
                     draw_setup_screen();
-                } else if ((pressed & KEY_DOWN) && menu_idx < 2) {
+                } else if ((pressed & KEY_DOWN) && menu_idx < 3) {
                     menu_idx++;
                     play_sfx(1);
                     draw_setup_screen();
@@ -2716,6 +2786,10 @@ int main(void) {
                         hard_mode = !hard_mode;
                         play_sfx(1);
                         draw_setup_screen();
+                    } else if (menu_idx == 2) {
+                        game_pace = (game_pace > 0) ? (game_pace - 1) : 2;
+                        play_sfx(1);
+                        draw_setup_screen();
                     }
                 } else if (pressed & KEY_RIGHT) {
                     if (menu_idx == 0) {
@@ -2724,6 +2798,10 @@ int main(void) {
                         draw_setup_screen();
                     } else if (menu_idx == 1) {
                         hard_mode = !hard_mode;
+                        play_sfx(1);
+                        draw_setup_screen();
+                    } else if (menu_idx == 2) {
+                        game_pace = (game_pace + 1) % 3;
                         play_sfx(1);
                         draw_setup_screen();
                     }
@@ -2737,6 +2815,10 @@ int main(void) {
                         play_sfx(2);
                         draw_setup_screen();
                     } else if (menu_idx == 2) {
+                        game_pace = (game_pace + 1) % 3;
+                        play_sfx(2);
+                        draw_setup_screen();
+                    } else if (menu_idx == 3) {
                         start_new_game(0);
                     }
                 } else if (pressed & KEY_B) {
@@ -2756,12 +2838,17 @@ int main(void) {
                     map_size_idx = (map_size_idx + 1) % 3;
                     play_sfx(1);
                     draw_link_lobby();
+                } else if (is_host && (pressed & KEY_SELECT)) {
+                    game_pace = (game_pace + 1) % 3;
+                    play_sfx(1);
+                    draw_link_lobby();
                 } else if (is_host && peer_ready && (pressed & (KEY_A | KEY_START))) {
                     my_player_id = 1;
                     link_seed_lo = (uint16_t)(rng_state & 0x0FFF);
                     link_seed_hi = (uint16_t)((rng_state >> 12) & 0x0FFF);
                     if (link_seed_lo == 0) link_seed_lo = 0x123;
-                    queue_link_packet(make_pkt(PKT_CONFIG, map_size_idx, player_civ));
+                    uint8_t cfg_packed = (map_size_idx & 0x03) | ((game_pace & 0x03) << 2);
+                    queue_link_packet(make_pkt(PKT_CONFIG, cfg_packed, player_civ));
                     queue_link_packet(0x3000 | link_seed_lo);
                     queue_link_packet(0x4000 | link_seed_hi);
                     start_new_game(1);
@@ -2946,7 +3033,8 @@ int main(void) {
                     play_sfx(1);
                 }
                 if (pressed & KEY_A) {
-                    if (menu_idx == my_tech && science[my_player_id] >= tech_costs[menu_idx]) {
+                    uint16_t t_cost = get_tech_cost(menu_idx);
+                    if (menu_idx == my_tech && science[my_player_id] >= t_cost) {
                         execute_research_tech(my_player_id, menu_idx);
                         if (link_mode) {
                             queue_link_packet(make_pkt(PKT_TECH, menu_idx, 0));
@@ -2965,7 +3053,6 @@ int main(void) {
             else if (ui_mode == 2) {
                 int8_t c_idx = city_at(cur_x, cur_y);
                 uint8_t my_tech = tech_unlocked[my_player_id];
-                uint8_t settler_cost = (player_civ == CIV_EGYPT) ? 8 : 10;
                 uint8_t list_count = (city_tab == 0) ? NUM_UNIT_BUILD_ITEMS : NUM_BLDG_BUILD_ITEMS;
 
                 if (pressed & (KEY_LEFT | KEY_RIGHT | KEY_L | KEY_R)) {
@@ -2993,22 +3080,22 @@ int main(void) {
 
                     if (city_tab == 1) {
                         uint8_t bldgs = (c_idx != -1) ? cities[c_idx].buildings : 0;
-                        if (menu_idx == 0 && prod[my_player_id] >= 8 && !(bldgs & BLDG_LIBRARY)) {
+                        uint16_t b_cost = get_bldg_prod_cost(menu_idx);
+                        if (menu_idx == 0 && prod[my_player_id] >= b_cost && !(bldgs & BLDG_LIBRARY)) {
                             built = 1; build_code = 16;
-                        } else if (menu_idx == 1 && prod[my_player_id] >= 10 && !(bldgs & BLDG_GRANARY)) {
+                        } else if (menu_idx == 1 && prod[my_player_id] >= b_cost && !(bldgs & BLDG_GRANARY)) {
                             built = 1; build_code = 17;
-                        } else if (menu_idx == 2 && prod[my_player_id] >= 10 && !(bldgs & BLDG_WALLS)) {
+                        } else if (menu_idx == 2 && prod[my_player_id] >= b_cost && !(bldgs & BLDG_WALLS)) {
                             built = 1; build_code = 18;
                         }
                     } else if (unit_at(cur_x, cur_y) == -1) {
-                        if (menu_idx == 0 && prod[my_player_id] >= 4) built = 1;
-                        else if (menu_idx == 1 && prod[my_player_id] >= 6) built = 1;
-                        else if (menu_idx == 2 && my_tech >= 1 && prod[my_player_id] >= 8) built = 1;
-                        else if (menu_idx == 3 && my_tech >= 1 && prod[my_player_id] >= 9) built = 1;
-                        else if (menu_idx == 4 && prod[my_player_id] >= settler_cost) built = 1;
-                        else if (menu_idx == 5 && my_tech >= 4 && prod[my_player_id] >= 10) built = 1;
-                        else if (menu_idx == 6 && my_tech >= 5 && prod[my_player_id] >= 12) built = 1;
-                        else if (menu_idx == 7 && my_tech >= 5 && prod[my_player_id] >= 14) built = 1;
+                        uint16_t u_cost = get_unit_prod_cost(menu_idx, player_civ);
+                        if (prod[my_player_id] >= u_cost) {
+                            if (menu_idx == 0 || menu_idx == 1 || menu_idx == 4) built = 1;
+                            else if ((menu_idx == 2 || menu_idx == 3) && my_tech >= 1) built = 1;
+                            else if (menu_idx == 5 && my_tech >= 4) built = 1;
+                            else if ((menu_idx == 6 || menu_idx == 7) && my_tech >= 5) built = 1;
+                        }
                     }
 
                     if (built) {
