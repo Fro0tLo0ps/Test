@@ -11,6 +11,7 @@
 #define TILE_OFFSET 64
 #define NUM_TECHS 6
 #define NUM_CIVS 4
+#define NUM_BUILD_ITEMS 9
 
 // GBA SRAM Save Address (8-bit bus only!)
 #define SRAM_ADDR ((volatile uint8_t *)0x0E000000)
@@ -40,11 +41,15 @@
 #define CIV_VIKINGS 2
 #define CIV_EGYPT   3
 
-// Unit Types: 1=Settler, 2=Warrior, 3=Archer, 4=Catapult
-#define UNIT_SETTLER  1
-#define UNIT_WARRIOR  2
-#define UNIT_ARCHER   3
-#define UNIT_CATAPULT 4
+// Unit Types
+#define UNIT_SETTLER   1
+#define UNIT_WARRIOR   2
+#define UNIT_ARCHER    3
+#define UNIT_CATAPULT  4
+#define UNIT_SCOUT     5
+#define UNIT_HORSEMAN  6
+#define UNIT_SWORDSMAN 7
+#define UNIT_KNIGHT    8
 
 // Fog of War states
 #define FOG_UNEXPLORED 0
@@ -66,7 +71,7 @@ const char *civ_titles[NUM_CIVS] = {
 };
 
 const char *civ_bonus1[NUM_CIVS] = {
-    "+1 WARRIOR ATK & +1 HP",
+    "+1 INFANTRY ATK & +1 HP",
     "+3 SCIENCE PER CITY/TRN",
     "STARTS W/ SAILING TECH",
     "+3 PROD PER CITY/TURN"
@@ -87,8 +92,8 @@ const char *map_size_names[3] = {
 
 const uint8_t map_dims[3] = { 16, 24, 32 };
 
-// 8x8 1bpp font bitmaps (Index 48 = solid HUD banner backdrop)
-const uint8_t font_1bpp[49][8] = {
+// 8x8 1bpp font bitmaps (Index 48 = solid HUD banner backdrop, Index 49 = banner bottom gold trim)
+const uint8_t font_1bpp[50][8] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // 0: space
     {0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00}, // 1: A
     {0x7C,0x66,0x66,0x7C,0x66,0x66,0x7C,0x00}, // 2: B
@@ -137,11 +142,11 @@ const uint8_t font_1bpp[49][8] = {
     {0x06,0x06,0x0C,0x18,0x30,0x60,0x60,0x00}, // 45: /
     {0x18,0x18,0x18,0x18,0x18,0x00,0x18,0x00}, // 46: !
     {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00}, // 47: .
-    {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF}  // 48: solid block
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // 48: solid banner fill (custom packed)
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF}  // 49: solid banner with bottom trim
 };
 
-// Multi-tone 16x16 4bpp Pixel Art (uses palette indices 0..7)
-// Entry 0 = Swirled Fog-of-War Clouds (Palette 15)
+// Multi-tone 16x16 4bpp Pixel Art
 const char *terrain_art[8][16] = {
     { // 0: Fog Clouds
         "..11111.........",".12222211..1111.","1223322221122221",".122222211223321",
@@ -149,43 +154,43 @@ const char *terrain_art[8][16] = {
         ".....12233221...",".11.1222222221..","1221222222221...","122222221111....",
         ".1222221...4...4","..11111.........","................","..4.........4..."
     },
-    { // 1: Plains (lush grass blades, clovers & wildflowers)
+    { // 1: Plains
         "................","..1........4....",".121......454...","..1........4....",
         ".......1........","......121....1..","............121.","...6............",
         "..656......1....","...6......121...","................",".....1........4.",
         "....121......474","............1.4.","...........121..","................"
     },
-    { // 2: Forest (layered pine trees with trunks & canopy highlights)
+    { // 2: Forest
         "....4......4....","...424....424...","..42124..42124..",".42111244211124.",
         "4213111221311124",".433334..433334.","...55......55...","...55..44..55...",
         "......4224......",".....421124.....","....42131124....","...4213311124...",
         "..421111111124..",".43333333333334.","......5555......",".....455554....."
     },
-    { // 3: Mountain (snow-capped twin peaks, rocky crags & foothills)
+    { // 3: Mountain
         ".......44.......","......4224......",".....422224.....","....42211224....",
         "...4211551124...","..411156651114..",".41115633651114.","4111563333651114",
         "...44......44...","..4224....4224..",".421124..421124.","4115511441155114",
         "1156651115665111","1563365156336511","4333333333333334","4333333333333334"
     },
-    { // 4: Water (deep ocean currents & shimmering wave crests)
+    { // 4: Water
         "................",".3333......3333.","321123....321123",".3333......3333.",
         "................",".....33333......","....3211123.....",".....33333......",
         "................","33333......33333","211123....321112","33333......33333",
         "................","....3333333.....","...321111123....","....3333333....."
     },
-    { // 5: Player 1 City (fortified blue-bannered stone keep & towers)
+    { // 5: Player 1 City
         ".....444444.....",".....422224.....","..44.415514.44..",".42244155144224.",
         ".41144444444114.",".41666622666614.",".41677622677614.",".41666666666614.",
         "4416666666666144","4116664444666114","4166664334666614","4166664334666614",
         "4116664334666114","4116664444666114","4444444444444444","................"
     },
-    { // 6: Player 2 / AI Citadel (spiked crimson fortress & obsidian walls)
+    { // 6: Player 2 / AI Citadel
         ".44..........44.","424....44....424","414...4224...414","4144..4114..4414",
         "4111444114441114","4111111111111114",".41551122115514.",".41551122115514.",
-        ".41111111111114.","4411114444111144","4111114334111114","4155114334115514",
+        ".411111111111114.","4411114444111144","4111114334111114","4155114334115514",
         "4111114334111114","4111114444111114","4444444444444444","................"
     },
-    { // 7: Ancient Ruins (weathered marble temple, broken arch & vines)
+    { // 7: Ancient Ruins
         "................","..444444444444..",".42222222222224.","4211111111111124",
         "4444444444444444","..4214....4124..","..4214....4124..","..4214.44.4124..",
         "..421442244124..","..421441144124..","..4214....4124..",".444444..444444.",
@@ -193,10 +198,10 @@ const char *terrain_art[8][16] = {
     }
 };
 
-// Detailed 16x16 4bpp Sprites
+// Detailed 16x16 4bpp Sprites (10 entries: 0=Cursor, 1..8=Unit Types, 9=Enemy Raider)
 // Palette indices: 1=primary armor/tunic, 2=gold/trim, 3=black outline,
-//                  4=skin/wood, 5=steel/highlight, 6=shadow/leather
-const char *sprite_art[6][16] = {
+//                  4=skin/wood, 5=steel/highlight, 6=shadow/leather/horse
+const char *sprite_art[10][16] = {
     { // 0: Tactical Corner Reticle Cursor
         "333333....333333","325523....325523","323333....333323","353..........353",
         "323..........323","333..........333","................","................",
@@ -227,7 +232,31 @@ const char *sprite_art[6][16] = {
         ".344444444444443",".312211111122113",".333333333333333","..3623....3623..",
         "..3263....3263..","...33......33...","................","................"
     },
-    { // 5: Enemy Raider / Barbarian Elite (horned helm & battleaxe)
+    { // 5: Scout (feathered cap, cloak & walking staff)
+        ".....3333.......","....312213..353.","...31111113.343.",".....34443..343.",
+        "....311113..343.","...31122113.343.","..3111111113343.","...31311313.343.",
+        ".....3113...343.","....363363..343.","....363363..343.","...36633663.333.",
+        "...333..333.....","................","................","................"
+    },
+    { // 6: Horseman (mounted rider with spear on warhorse)
+        "......333...353.",".....31113..353.","......3443..343.",".....312213.343.",
+        "...333111133343.","..3666111166343.",".36466666666643.","3633666666666343",
+        "33..363333363.33","....363....363..","....363....363..","...333......333.",
+        "................","................","................","................"
+    },
+    { // 7: Swordsman (full plate helm, tower shield & greatsword)
+        ".....333333.....","....35522553....","....35333353....","....35455453....",
+        "..3535122153333.",".355351111535253",".352355555535153",".355351111535253",
+        "..33.351153.333.",".....353353.....","....35533553....","....35533553....",
+        "...3333..3333...","................","................","................"
+    },
+    { // 8: Knight (plumed heavy cavalry on barded warhorse)
+        ".....3223....353","....355553...353","....353353...353","...35512153..343",
+        "..35551115533343",".312155555121343","3111155555111143","3533121112135343",
+        "33..35333353..33","....363....363..","....353....353..","...333......333.",
+        "................","................","................","................"
+    },
+    { // 9: Enemy Raider / Barbarian Elite
         "..35........35..",".323..3333..323.",".353.311113.353.","..333142241333..",
         "....34444443....",".35531211213553.","3525311111135253","3555311111135553",
         ".333..3113..333.",".....313313.....","....31133113....","...3663..3663...",
@@ -276,11 +305,11 @@ const char *tech_names[NUM_TECHS] = {
     "6. SCI WIN (80S)"
 };
 const char *tech_descs[NUM_TECHS] = {
-    "UNLOCKS RANGED ARCHER",
+    "UNLOCKS ARCHER & HORSEMAN",
     "UNITS CROSS WATER TILES",
     "+2 PROD/TRN & CITY DEF",
-    "+1 ATK & +1 HP ALL UNITS",
-    "CATAPULT SIEGE & +6 LIB",
+    "SWORDSMAN & +1 ATK/HP",
+    "KNIGHT, CATAPULT & +6 LIB",
     "LAUNCH SPACE VICTORY!"
 };
 
@@ -341,6 +370,7 @@ uint8_t music_on = 1;
 uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t tech_scroll = 0;
+uint8_t city_scroll = 0;
 uint8_t game_over = 0;
 uint8_t anim_timer = 0;
 uint8_t event_msg = 0;
@@ -353,7 +383,6 @@ uint8_t dpad_hold_timer = 0;
 uint8_t link_mode = 0;      // 0 = Single-Player vs AI, 1 = 2P Link Cable
 uint8_t my_player_id = 1;   // 1 = Host (Blue), 2 = Client (Red)
 uint8_t active_turn_id = 1; // Whose turn it currently is (1 or 2)
-uint8_t link_stage = 0;     // Handshake state machine
 uint16_t link_seed_lo = 0;
 uint16_t link_seed_hi = 0;
 uint8_t peer_civ = CIV_VIKINGS;
@@ -390,6 +419,15 @@ uint8_t rand_range(uint8_t max_val) {
     return (uint8_t)(next_rand() % max_val);
 }
 
+uint8_t get_unit_max_moves(uint8_t type) {
+    if (type == UNIT_SCOUT || type == UNIT_HORSEMAN || type == UNIT_KNIGHT) return 2;
+    return 1;
+}
+
+uint8_t is_combat_unit(uint8_t type) {
+    return (type != UNIT_SETTLER);
+}
+
 // =========================================================================
 // GBA 16-BIT MULTI-PLAY LINK CABLE DRIVER (LINKBOY / REAL HARDWARE COMPATIBLE)
 // =========================================================================
@@ -410,7 +448,7 @@ void queue_link_packet(uint16_t pkt) {
 
 void init_link_hardware(void) {
     REG_RCNT_MP = 0x0000;
-    REG_SIOCNT_MP = 0x2003; // 16-bit Multi-Play mode, 115200 bps
+    REG_SIOCNT_MP = 0x2003;
     REG_SIOMLT_SEND = 0x0000;
     tx_head = 0;
     tx_tail = 0;
@@ -568,6 +606,7 @@ uint8_t load_game_from_sram(void) {
 
     selected_unit = -1;
     tech_scroll = 0;
+    city_scroll = 0;
     game_over = 0;
     event_msg = 6;
     ui_mode = 0;
@@ -666,11 +705,9 @@ void generate_random_map(uint8_t use_fixed_seed) {
         }
     }
 
-    // Player 1 Landing Zone (Top-Left)
     clear_landing_zone(2, 3);
     world[3][3] = 1;
 
-    // Player 2 / AI Landing Zone (Bottom-Right)
     uint8_t c1x = cur_map_w - 3;
     uint8_t c1y = cur_map_h - 5;
     clear_landing_zone(c1x, c1y);
@@ -797,14 +834,14 @@ void init_graphics(void) {
     uint32_t *bg_vram = (uint32_t *)CHAR_BASE_BLOCK(0);
     uint32_t *obj_vram = (uint32_t *)OBJ_BASE_ADR;
 
-    // Palette 0: Crisp HUD Font, Gold Accents & Dark Slate Backdrop
+    // Palette 0: Crisp HUD Font, Gold Accents & Dark Navy Banner Backdrop
     BG_PALETTE[0] = RGB5(2, 3, 7);
     BG_PALETTE[1] = RGB5(12, 16, 24);
-    BG_PALETTE[2] = RGB5(31, 27, 8);
-    BG_PALETTE[3] = RGB5(31, 31, 31);
-    BG_PALETTE[4] = RGB5(4, 6, 13);   // HUD banner fill
+    BG_PALETTE[2] = RGB5(28, 22, 5);   // Banner gold trim
+    BG_PALETTE[3] = RGB5(31, 31, 31);  // Crisp white text
+    BG_PALETTE[4] = RGB5(3, 5, 13);    // Deep royal navy banner fill
 
-    // Palette 1: Lush Plains (meadow greens, clover highlights & wildflowers)
+    // Palette 1: Lush Plains
     BG_PALETTE[16 + 0] = RGB5(15, 25, 9);
     BG_PALETTE[16 + 1] = RGB5(10, 20, 6);
     BG_PALETTE[16 + 2] = RGB5(21, 29, 12);
@@ -814,7 +851,7 @@ void init_graphics(void) {
     BG_PALETTE[16 + 6] = RGB5(30, 12, 14);
     BG_PALETTE[16 + 7] = RGB5(14, 22, 31);
 
-    // Palette 2: Deep Forest (pine needles, emerald highlights & oak trunks)
+    // Palette 2: Deep Forest
     BG_PALETTE[32 + 0] = RGB5(13, 22, 8);
     BG_PALETTE[32 + 1] = RGB5(4, 15, 6);
     BG_PALETTE[32 + 2] = RGB5(7, 21, 9);
@@ -822,7 +859,7 @@ void init_graphics(void) {
     BG_PALETTE[32 + 4] = RGB5(2, 7, 3);
     BG_PALETTE[32 + 5] = RGB5(14, 9, 4);
 
-    // Palette 3: Alpine Mountains (granite slopes, crag shadows & snow peaks)
+    // Palette 3: Alpine Mountains
     BG_PALETTE[48 + 0] = RGB5(14, 22, 9);
     BG_PALETTE[48 + 1] = RGB5(15, 16, 19);
     BG_PALETTE[48 + 2] = RGB5(26, 28, 30);
@@ -831,13 +868,13 @@ void init_graphics(void) {
     BG_PALETTE[48 + 5] = RGB5(10, 11, 14);
     BG_PALETTE[48 + 6] = RGB5(21, 23, 26);
 
-    // Palette 4: Ocean Water (deep azure, turquoise currents & whitecaps)
+    // Palette 4: Ocean Water
     BG_PALETTE[64 + 0] = RGB5(2, 9, 23);
     BG_PALETTE[64 + 1] = RGB5(5, 17, 29);
     BG_PALETTE[64 + 2] = RGB5(13, 25, 31);
     BG_PALETTE[64 + 3] = RGB5(1, 5, 14);
 
-    // Palette 5: Player 1 City (Royal Blue banners, gold trim & limestone walls)
+    // Palette 5: Player 1 City
     BG_PALETTE[80 + 0] = RGB5(15, 25, 9);
     BG_PALETTE[80 + 1] = RGB5(4, 12, 30);
     BG_PALETTE[80 + 2] = RGB5(31, 26, 5);
@@ -847,7 +884,7 @@ void init_graphics(void) {
     BG_PALETTE[80 + 6] = RGB5(23, 23, 25);
     BG_PALETTE[80 + 7] = RGB5(15, 16, 19);
 
-    // Palette 6: Player 2 / AI Citadel (Crimson banners, ember glow & dark stone)
+    // Palette 6: Player 2 / AI Citadel
     BG_PALETTE[96 + 0] = RGB5(15, 25, 9);
     BG_PALETTE[96 + 1] = RGB5(25, 4, 4);
     BG_PALETTE[96 + 2] = RGB5(31, 19, 5);
@@ -855,7 +892,7 @@ void init_graphics(void) {
     BG_PALETTE[96 + 4] = RGB5(2, 1, 2);
     BG_PALETTE[96 + 5] = RGB5(31, 11, 7);
 
-    // Palette 7: Ancient Ruins (sunlit sandstone, marble highlights & shadow)
+    // Palette 7: Ancient Ruins
     BG_PALETTE[112 + 0] = RGB5(15, 25, 9);
     BG_PALETTE[112 + 1] = RGB5(23, 18, 8);
     BG_PALETTE[112 + 2] = RGB5(30, 27, 17);
@@ -887,24 +924,24 @@ void init_graphics(void) {
     SPRITE_PALETTE[3] = RGB5(0, 0, 0);
     SPRITE_PALETTE[5] = RGB5(31, 31, 26);
 
-    // Sprite Palette 1: Player 1 (Royal Blue + Gold + Steel + Leather)
+    // Sprite Palette 1: Player 1 (Royal Blue + Gold + Steel + Chestnut/Leather)
     SPRITE_PALETTE[16 + 1] = RGB5(5, 14, 31);
     SPRITE_PALETTE[16 + 2] = RGB5(31, 27, 6);
     SPRITE_PALETTE[16 + 3] = RGB5(0, 0, 0);
     SPRITE_PALETTE[16 + 4] = RGB5(28, 21, 14);
     SPRITE_PALETTE[16 + 5] = RGB5(27, 29, 31);
-    SPRITE_PALETTE[16 + 6] = RGB5(14, 9, 4);
+    SPRITE_PALETTE[16 + 6] = RGB5(15, 9, 4);
 
-    // Sprite Palette 2: Player 2 / AI (Crimson Red + Amber + Steel + Dark Iron)
+    // Sprite Palette 2: Player 2 / AI (Crimson Red + Amber + Steel + Dark Steed)
     SPRITE_PALETTE[32 + 1] = RGB5(29, 4, 4);
     SPRITE_PALETTE[32 + 2] = RGB5(31, 22, 5);
     SPRITE_PALETTE[32 + 3] = RGB5(0, 0, 0);
     SPRITE_PALETTE[32 + 4] = RGB5(26, 19, 13);
     SPRITE_PALETTE[32 + 5] = RGB5(24, 25, 27);
-    SPRITE_PALETTE[32 + 6] = RGB5(11, 6, 3);
+    SPRITE_PALETTE[32 + 6] = RGB5(10, 6, 4);
 
-    // Upload 1bpp font glyphs
-    for (g = 0; g < 49; g++) {
+    // Upload 1bpp font glyphs (0..47)
+    for (g = 0; g < 48; g++) {
         for (row = 0; row < 8; row++) {
             uint8_t bits = font_1bpp[g][row];
             uint32_t packed = 0;
@@ -916,11 +953,21 @@ void init_graphics(void) {
         }
     }
 
+    // Tile 48: Solid dark navy HUD banner tile
+    for (row = 0; row < 8; row++) {
+        bg_vram[48 * 8 + row] = 0x44444444u;
+    }
+    // Tile 49: Solid dark navy HUD banner tile with gold bottom border line
+    for (row = 0; row < 7; row++) {
+        bg_vram[49 * 8 + row] = 0x44444444u;
+    }
+    bg_vram[49 * 8 + 7] = 0x22222222u;
+
     for (t = 0; t < 8; t++) {
         upload_16x16_art(bg_vram, TILE_OFFSET + t * 4, terrain_art[t]);
     }
 
-    for (t = 0; t < 6; t++) {
+    for (t = 0; t < 10; t++) {
         upload_16x16_art(obj_vram, t * 4, sprite_art[t]);
     }
 
@@ -930,7 +977,6 @@ void init_graphics(void) {
 }
 
 void animate_visuals(void) {
-    // Gently shimmer water wave highlights and pulse the tactical cursor
     uint8_t phase = (anim_timer >> 3) & 3;
     if (phase == 0) {
         BG_PALETTE[64 + 1] = RGB5(5, 17, 29);
@@ -977,6 +1023,19 @@ void print_at(uint8_t sx, uint8_t sy, const char *str) {
     uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(27);
     while (*str && sx < 30) {
         hud_map[sy * 32 + sx] = char_to_tile(*str++);
+        sx++;
+    }
+}
+
+void print_banner_at(uint8_t sx, uint8_t sy, const char *str, uint8_t fill_tile) {
+    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(27);
+    while (*str && sx < 30) {
+        char ch = *str++;
+        hud_map[sy * 32 + sx] = (ch == ' ') ? fill_tile : char_to_tile(ch);
+        sx++;
+    }
+    while (sx < 30) {
+        hud_map[sy * 32 + sx] = fill_tile;
         sx++;
     }
 }
@@ -1070,7 +1129,7 @@ void update_fog_of_war(void) {
     }
     for (i = 0; i < MAX_UNITS; i++) {
         if (units[i].active && units[i].owner == my_player_id) {
-            uint8_t sight = (units[i].type == UNIT_ARCHER) ? 2 : 1;
+            uint8_t sight = (units[i].type == UNIT_ARCHER || units[i].type == UNIT_SCOUT) ? 2 : 1;
             reveal_area(units[i].x, units[i].y, sight);
         }
     }
@@ -1139,7 +1198,6 @@ void update_sprites(void) {
         return;
     }
 
-    // Smooth pulsing reticle cursor (always visible when moving, gently pulses when idle)
     int16_t sx = ((int16_t)cur_x - cam_x) * 16;
     int16_t sy = ((int16_t)cur_y - cam_y) * 16 + 16;
     set_oam_16x16(0, sx, sy, 0, 0);
@@ -1154,9 +1212,8 @@ void update_sprites(void) {
             if (units[i].owner == 1) {
                 tile = units[i].type * 4;
             } else {
-                if (units[i].type == UNIT_SETTLER) tile = 4;
-                else if (units[i].type == UNIT_CATAPULT) tile = 16;
-                else tile = 20;
+                if (units[i].type == UNIT_WARRIOR) tile = 36; // Raider sprite for basic AI warrior
+                else tile = units[i].type * 4;
             }
             uint16_t pal = (units[i].owner == 1) ? 1 : 2;
             int16_t ux = ((int16_t)units[i].x - cam_x) * 16;
@@ -1313,14 +1370,14 @@ void draw_help_screen(void) {
     print_at(3, 2,  "====== HOW TO PLAY ======");
     print_at(3, 4,  "A: SELECT / MOVE / ATTACK");
     print_at(3, 5,  "B ON SETTLER: FOUND CITY");
-    print_at(3, 6,  "B ON CITY: BUILD UNITS");
+    print_at(3, 6,  "B ON CITY: BUILD UNITS/LIB");
     print_at(3, 7,  "SELECT: TECH TREE   L/R: MENU");
     print_at(3, 8,  "START: END TURN");
 
-    print_at(3, 10, "-2P LINKBOY MULTIPLAYER-");
-    print_at(3, 11, "1. BOTH PICK 2P LINK BATTLE");
-    print_at(3, 12, "2. USE LINKBOY LINK LOCAL/WIFI");
-    print_at(3, 13, "3. HOST PRESSES A TO START!");
+    print_at(3, 10, "-FAST CAVALRY & SCOUTS-");
+    print_at(3, 11, "SCOUT/HORSE/KNIGHT MOVE 2!");
+    print_at(3, 12, "ARCHER & CATAPULT RANGE 2!");
+    print_at(3, 13, "2P LINKBOY MULTIPLAYER READY");
 
     print_at(3, 17, "PRESS B TO RETURN");
 }
@@ -1331,62 +1388,104 @@ void draw_hud(void) {
     uint8_t enemy_cities = count_cities(enemy_id);
     uint8_t tile_fog = fog[cur_y][cur_x];
     char line0[48];
+    char line1[48];
 
-    sprintf(line0, "T%u P%u S%u %s:%u (%u,%u)    ", turn, prod[my_player_id], science[my_player_id],
+    sprintf(line0, "T%u P%u S%u %s:%u (%u,%u)", turn, prod[my_player_id], science[my_player_id],
             link_mode ? "P2" : "AI", enemy_cities, cur_x, cur_y);
     line0[30] = '\0';
-    print_at(0, 0, line0);
+    print_banner_at(0, 0, line0, 48);
 
     if (game_over == 1) {
-        print_at(0, 1, "DOMINATION WIN! START=MENU    ");
+        print_banner_at(0, 1, "DOMINATION WIN! START=MENU", 49);
     } else if (game_over == 3) {
-        print_at(0, 1, "SCIENCE VICTORY! START=MENU   ");
+        print_banner_at(0, 1, "SCIENCE VICTORY! START=MENU", 49);
     } else if (game_over == 2) {
-        print_at(0, 1, "DEFEAT! PRESS START TO MENU   ");
+        print_banner_at(0, 1, "DEFEAT! PRESS START TO MENU", 49);
     } else if (link_mode && active_turn_id != my_player_id) {
-        print_at(0, 1, "OPPONENT TURN... WATCHING LINK");
+        print_banner_at(0, 1, "OPPONENT TURN... WATCHING LINK", 49);
     } else if (event_msg == 1) {
-        print_at(0, 1, "RUINS EXPLORED! +10S +5P!     ");
+        print_banner_at(0, 1, "RUINS EXPLORED! +10S +5P!", 49);
     } else if (event_msg == 2) {
-        print_at(0, 1, "NEW CITY FOUNDED!             ");
+        print_banner_at(0, 1, "NEW CITY FOUNDED!", 49);
     } else if (event_msg == 3) {
-        print_at(0, 1, "ENEMY CITADEL CAPTURED!       ");
+        print_banner_at(0, 1, "ENEMY CITADEL CAPTURED!", 49);
     } else if (event_msg == 4) {
-        print_at(0, 1, "ENEMY FOUNDED A NEW CITADEL!  ");
+        print_banner_at(0, 1, "ENEMY FOUNDED A NEW CITADEL!", 49);
     } else if (event_msg == 5) {
-        char vs_buf[48];
-        sprintf(vs_buf, "%s VS %s (%UX%U)!      ", civ_names[player_civ],
+        sprintf(line1, "%s VS %s (%UX%U)!", civ_names[player_civ],
                 civ_names[link_mode ? peer_civ : ai_civ], cur_map_w, cur_map_h);
-        vs_buf[30] = '\0';
-        print_at(0, 1, vs_buf);
+        line1[30] = '\0';
+        print_banner_at(0, 1, line1, 49);
     } else if (event_msg == 6) {
-        print_at(0, 1, "CAMPAIGN LOADED FROM SRAM!    ");
+        print_banner_at(0, 1, "CAMPAIGN LOADED FROM SRAM!", 49);
     } else if (event_msg == 7) {
-        print_at(0, 1, "GAME SAVED TO SRAM!           ");
+        print_banner_at(0, 1, "GAME SAVED TO SRAM!", 49);
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
-        if (u->type == UNIT_SETTLER) print_at(0, 1, "SETTLER: A=MOVE  B=FOUND CITY ");
-        else if (u->type == UNIT_WARRIOR) print_at(0, 1, "WARRIOR: A=MOVE/ATTACK  B=CNCL");
-        else if (u->type == UNIT_ARCHER) print_at(0, 1, "ARCHER: RANGE 2  A=ATK  B=CNCL");
-        else print_at(0, 1, "CATAPULT: SIEGE RNG 2   B=CNCL");
+        const char *uname = "UNIT";
+        if (u->type == UNIT_SETTLER) uname = "SETTLER";
+        else if (u->type == UNIT_WARRIOR) uname = "WARRIOR";
+        else if (u->type == UNIT_ARCHER) uname = "ARCHER";
+        else if (u->type == UNIT_CATAPULT) uname = "CATAPULT";
+        else if (u->type == UNIT_SCOUT) uname = "SCOUT";
+        else if (u->type == UNIT_HORSEMAN) uname = "HORSEMAN";
+        else if (u->type == UNIT_SWORDSMAN) uname = "SWORDSMN";
+        else if (u->type == UNIT_KNIGHT) uname = "KNIGHT";
+
+        if (u->type == UNIT_SETTLER) {
+            sprintf(line1, "SETTLER HP:%u/%u B:FOUND CITY", u->hp, u->max_hp);
+        } else {
+            sprintf(line1, "%s HP:%u/%u MV:%u B:CNCL", uname, u->hp, u->max_hp, u->moves);
+        }
+        line1[30] = '\0';
+        print_banner_at(0, 1, line1, 49);
     } else if (tile_fog == FOG_UNEXPLORED) {
-        print_at(0, 1, "UNCHARTED FOG OF WAR          ");
-    } else if (hover_u != -1 && units[hover_u].owner == my_player_id && units[hover_u].type == UNIT_SETTLER) {
-        print_at(0, 1, "SETTLER: A=SELECT  B=NEW CITY ");
-    } else if (hover_u != -1 && units[hover_u].owner == enemy_id && tile_fog == FOG_VISIBLE && units[hover_u].type == UNIT_SETTLER) {
-        print_at(0, 1, "ENEMY SETTLER! STOP IT!       ");
+        print_banner_at(0, 1, "UNCHARTED FOG OF WAR", 49);
+    } else if (hover_u != -1 && units[hover_u].owner == my_player_id) {
+        Unit *hu = &units[hover_u];
+        const char *hname = "UNIT";
+        if (hu->type == UNIT_SETTLER) hname = "SETTLER";
+        else if (hu->type == UNIT_WARRIOR) hname = "WARRIOR";
+        else if (hu->type == UNIT_ARCHER) hname = "ARCHER";
+        else if (hu->type == UNIT_CATAPULT) hname = "CATAPULT";
+        else if (hu->type == UNIT_SCOUT) hname = "SCOUT";
+        else if (hu->type == UNIT_HORSEMAN) hname = "HORSEMAN";
+        else if (hu->type == UNIT_SWORDSMAN) hname = "SWORDSMAN";
+        else if (hu->type == UNIT_KNIGHT) hname = "KNIGHT";
+
+        if (hu->type == UNIT_SETTLER) {
+            sprintf(line1, "SETTLER HP:%u/%u B:NEW CITY", hu->hp, hu->max_hp);
+        } else {
+            sprintf(line1, "%s HP:%u/%u MV:%u A:SEL", hname, hu->hp, hu->max_hp, hu->moves);
+        }
+        line1[30] = '\0';
+        print_banner_at(0, 1, line1, 49);
+    } else if (hover_u != -1 && units[hover_u].owner == enemy_id && tile_fog == FOG_VISIBLE) {
+        Unit *eu = &units[hover_u];
+        const char *ename = "ENEMY";
+        if (eu->type == UNIT_SETTLER) ename = "ENEMY SETTLER";
+        else if (eu->type == UNIT_WARRIOR) ename = "ENEMY WARRIOR";
+        else if (eu->type == UNIT_ARCHER) ename = "ENEMY ARCHER";
+        else if (eu->type == UNIT_CATAPULT) ename = "ENEMY CATAPULT";
+        else if (eu->type == UNIT_SCOUT) ename = "ENEMY SCOUT";
+        else if (eu->type == UNIT_HORSEMAN) ename = "ENEMY HORSEMAN";
+        else if (eu->type == UNIT_SWORDSMAN) ename = "ENEMY SWORDSMAN";
+        else if (eu->type == UNIT_KNIGHT) ename = "ENEMY KNIGHT";
+        sprintf(line1, "%s HP:%u/%u", ename, eu->hp, eu->max_hp);
+        line1[30] = '\0';
+        print_banner_at(0, 1, line1, 49);
     } else if ((my_player_id == 1 && world[cur_y][cur_x] == 5) ||
                (my_player_id == 2 && world[cur_y][cur_x] == 6)) {
-        print_at(0, 1, "CITY: B=BUILD  SEL:TECH L:MENU");
+        print_banner_at(0, 1, "CITY: B=BUILD  SEL:TECH L:MENU", 49);
     } else if ((my_player_id == 1 && world[cur_y][cur_x] == 6) ||
                (my_player_id == 2 && world[cur_y][cur_x] == 5)) {
-        print_at(0, 1, "ENEMY CITY: CAPTURE ALL TO WIN");
+        print_banner_at(0, 1, "ENEMY CITY: CAPTURE ALL TO WIN", 49);
     } else if (world[cur_y][cur_x] == 7) {
-        print_at(0, 1, "RUINS: MOVE UNIT FOR +10 SCI  ");
+        print_banner_at(0, 1, "RUINS: MOVE UNIT FOR +10 SCI", 49);
     } else if (world[cur_y][cur_x] == 3) {
-        print_at(0, 1, "MOUNTAIN: +3 SCI TO ADJ CITY  ");
+        print_banner_at(0, 1, "MOUNTAIN: +3 SCI TO ADJ CITY", 49);
     } else {
-        print_at(0, 1, "A:SEL  SEL:TECH  L:MENU ST:END");
+        print_banner_at(0, 1, "A:SEL  SEL:TECH  L:MENU ST:END", 49);
     }
 }
 
@@ -1421,11 +1520,17 @@ void draw_city_menu(void) {
     uint8_t my_tech = tech_unlocked[my_player_id];
     uint8_t lib_sci = ((my_tech >= 5) ? 6 : 4) + ((player_civ == CIV_GREECE) ? 2 : 0);
     uint8_t settler_cost = (player_civ == CIV_EGYPT) ? 8 : 10;
-    uint8_t w_hp = 3 + ((my_tech >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0);
-    uint8_t w_atk = 2 + ((my_tech >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0)
+
+    uint8_t inf_hp_b = ((my_tech >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0);
+    uint8_t inf_atk_b = ((my_tech >= 4) ? 1 : 0) + ((player_civ == CIV_ROME) ? 1 : 0)
                       + ((player_civ == CIV_VIKINGS) ? 1 : 0);
-    uint8_t cat_atk = 4 + ((my_tech >= 4) ? 1 : 0) + ((player_civ == CIV_VIKINGS) ? 1 : 0);
+    uint8_t all_hp_b = (my_tech >= 4) ? 1 : 0;
+    uint8_t all_atk_b = ((my_tech >= 4) ? 1 : 0) + ((player_civ == CIV_VIKINGS) ? 1 : 0);
+
+    char item_line[48];
+    char desc_line[48];
     char buf[48];
+    uint8_t row_idx, item;
 
     clear_hud_layer();
     REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
@@ -1433,28 +1538,50 @@ void draw_city_menu(void) {
     sprintf(buf, "%s CITY (PROD: %u)", civ_names[player_civ], prod[my_player_id]);
     print_at(3, 1, buf);
 
-    sprintf(buf, "%c1. WARRIOR (6P) HP:%u ATK:%u", (menu_idx == 0) ? '>' : ' ', w_hp, w_atk);
-    print_at(2, 3, buf);
+    for (row_idx = 0; row_idx < 4; row_idx++) {
+        item = city_scroll + row_idx;
+        if (item >= NUM_BUILD_ITEMS) break;
+        uint8_t y = 3 + row_idx * 3;
 
-    sprintf(buf, "%c2. ARCHER  (8P) %s", (menu_idx == 1) ? '>' : ' ',
-            (my_tech >= 1) ? "RNG:2" : "[ARCHERY]");
-    print_at(2, 6, buf);
+        if (item == 0) {
+            sprintf(item_line, "%c1. SCOUT     (4P)", (menu_idx == item) ? '>' : ' ');
+            sprintf(desc_line, "HP:%u ATK:%u MV:2 SIGHT:2", 2 + all_hp_b, 1 + all_atk_b);
+        } else if (item == 1) {
+            sprintf(item_line, "%c2. WARRIOR   (6P)", (menu_idx == item) ? '>' : ' ');
+            sprintf(desc_line, "HP:%u ATK:%u MV:1", 3 + inf_hp_b, 2 + inf_atk_b);
+        } else if (item == 2) {
+            sprintf(item_line, "%c3. ARCHER    (8P)", (menu_idx == item) ? '>' : ' ');
+            if (my_tech >= 1) sprintf(desc_line, "HP:%u ATK:%u RNG:2", 2 + all_hp_b, 2 + all_atk_b);
+            else sprintf(desc_line, "REQUIRES ARCHERY (T1)");
+        } else if (item == 3) {
+            sprintf(item_line, "%c4. HORSEMAN  (9P)", (menu_idx == item) ? '>' : ' ');
+            if (my_tech >= 1) sprintf(desc_line, "HP:%u ATK:%u MV:2 CAVALRY", 3 + all_hp_b, 3 + all_atk_b);
+            else sprintf(desc_line, "REQUIRES ARCHERY (T1)");
+        } else if (item == 4) {
+            sprintf(item_line, "%c5. SETTLER  (%uP)", (menu_idx == item) ? '>' : ' ', settler_cost);
+            sprintf(desc_line, "FOUNDS A NEW CITY");
+        } else if (item == 5) {
+            sprintf(item_line, "%c6. LIBRARY   (8P) %s", (menu_idx == item) ? '>' : ' ', has_lib ? "[OK]" : "");
+            sprintf(desc_line, "+%u SCIENCE PER TURN", lib_sci);
+        } else if (item == 6) {
+            sprintf(item_line, "%c7. SWORDSMAN(10P)", (menu_idx == item) ? '>' : ' ');
+            if (my_tech >= 4) sprintf(desc_line, "HP:%u ATK:%u HEAVY INF", 3 + inf_hp_b, 3 + inf_atk_b);
+            else sprintf(desc_line, "REQUIRES IRONWRK (T4)");
+        } else if (item == 7) {
+            sprintf(item_line, "%c8. CATAPULT (12P)", (menu_idx == item) ? '>' : ' ');
+            if (my_tech >= 5) sprintf(desc_line, "HP:%u ATK:%u RNG:2 SIEGE", 3 + all_hp_b, 4 + all_atk_b);
+            else sprintf(desc_line, "REQUIRES MATH (T5)");
+        } else {
+            sprintf(item_line, "%c9. KNIGHT   (14P)", (menu_idx == item) ? '>' : ' ');
+            if (my_tech >= 5) sprintf(desc_line, "HP:%u ATK:%u MV:2 HVY CAV", 4 + all_hp_b, 4 + all_atk_b);
+            else sprintf(desc_line, "REQUIRES MATH (T5)");
+        }
 
-    sprintf(buf, "%c3. SETTLER (%uP) NEW CITY", (menu_idx == 2) ? '>' : ' ', settler_cost);
-    print_at(2, 9, buf);
-
-    sprintf(buf, "%c4. LIBRARY (8P) +%u SCI %s", (menu_idx == 3) ? '>' : ' ',
-            lib_sci, has_lib ? "[OK]" : "");
-    print_at(2, 12, buf);
-
-    if (my_tech >= 5) {
-        sprintf(buf, "%c5. CATAPULT(12P) SIEGE ATK:%u", (menu_idx == 4) ? '>' : ' ', cat_atk);
-    } else {
-        sprintf(buf, "%c5. CATAPULT(12P) [MATH TECH]", (menu_idx == 4) ? '>' : ' ');
+        print_at(2, y, item_line);
+        print_at(5, y + 1, desc_line);
     }
-    print_at(2, 15, buf);
 
-    print_at(3, 18, "A: BUILD        B: BACK TO MAP");
+    print_at(2, 17, "UP/DN:SCROLL  A:BUILD  B:MAP");
 }
 
 uint8_t found_city(uint8_t owner, uint8_t x, uint8_t y) {
@@ -1485,21 +1612,30 @@ void spawn_unit(uint8_t owner, uint8_t type, uint8_t x, uint8_t y) {
             units[i].type = type;
             units[i].x = x;
             units[i].y = y;
-            units[i].moves = 1;
+            units[i].moves = get_unit_max_moves(type);
             units[i].dest_x = x;
             units[i].dest_y = y;
+
+            uint8_t base_hp = 2;
+            if (type == UNIT_SETTLER) base_hp = 2;
+            else if (type == UNIT_SCOUT) base_hp = 2;
+            else if (type == UNIT_WARRIOR) base_hp = 3;
+            else if (type == UNIT_ARCHER) base_hp = 2;
+            else if (type == UNIT_HORSEMAN) base_hp = 3;
+            else if (type == UNIT_SWORDSMAN) base_hp = 3;
+            else if (type == UNIT_CATAPULT) base_hp = 3;
+            else if (type == UNIT_KNIGHT) base_hp = 4;
+
             if (link_mode || owner == 1) {
-                uint8_t tech_bonus = (owner_tech >= 4) ? 1 : 0;
-                uint8_t rome_bonus = (owner_civ == CIV_ROME && type == UNIT_WARRIOR) ? 1 : 0;
-                if (type == UNIT_SETTLER) units[i].max_hp = 2;
-                else if (type == UNIT_WARRIOR) units[i].max_hp = 3 + tech_bonus + rome_bonus;
-                else if (type == UNIT_CATAPULT) units[i].max_hp = 3 + tech_bonus;
-                else units[i].max_hp = 2 + tech_bonus;
+                uint8_t tech_bonus = (type != UNIT_SETTLER && owner_tech >= 4) ? 1 : 0;
+                uint8_t rome_bonus = (owner_civ == CIV_ROME &&
+                                     (type == UNIT_WARRIOR || type == UNIT_SWORDSMAN)) ? 1 : 0;
+                units[i].max_hp = base_hp + tech_bonus + rome_bonus;
             } else {
-                uint8_t ai_rome_bonus = (ai_civ == CIV_ROME && type == UNIT_WARRIOR) ? 1 : 0;
-                if (type == UNIT_SETTLER) units[i].max_hp = 2;
-                else if (type == UNIT_CATAPULT) units[i].max_hp = 3;
-                else units[i].max_hp = (hard_mode ? 3 : 2) + ai_rome_bonus;
+                uint8_t ai_rome_bonus = (ai_civ == CIV_ROME &&
+                                        (type == UNIT_WARRIOR || type == UNIT_SWORDSMAN)) ? 1 : 0;
+                uint8_t ai_hard_bonus = (type != UNIT_SETTLER && hard_mode) ? 1 : 0;
+                units[i].max_hp = base_hp + ai_hard_bonus + ai_rome_bonus;
             }
             units[i].hp = units[i].max_hp;
             break;
@@ -1564,11 +1700,13 @@ void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uin
                     play_sfx(3);
                     if (units[target].hp <= dmg) units[target].active = 0;
                     else units[target].hp -= dmg;
+                    units[u_idx].moves = 0;
                     return;
                 }
                 if (target == -1 && world[ny][nx] == 5) {
                     units[u_idx].x = (uint8_t)nx;
                     units[u_idx].y = (uint8_t)ny;
+                    units[u_idx].moves = 0;
                     int8_t cap_c = city_at((uint8_t)nx, (uint8_t)ny);
                     if (cap_c != -1) {
                         cities[cap_c].owner = 2;
@@ -1615,13 +1753,11 @@ void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uin
         units[u_idx].x = best_x;
         units[u_idx].y = best_y;
     }
+    if (units[u_idx].moves > 0) units[u_idx].moves--;
 }
 
 void enter_map_mode(void) {
-    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(27);
-    uint16_t i;
     clear_hud_layer();
-    for (i = 0; i < 64; i++) hud_map[i] = 0;
     REG_DISPCNT = MODE_0 | BG0_ENABLE | BG1_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
     refresh_visibility_and_map();
     update_camera();
@@ -1641,6 +1777,25 @@ void check_ruins(uint8_t owner, uint8_t x, uint8_t y) {
     }
 }
 
+uint8_t get_unit_attack(uint8_t actor_id, uint8_t type, uint8_t target_tile) {
+    uint8_t enemy_city_tile = (actor_id == 1) ? 6 : 5;
+    uint8_t actor_civ = get_owner_civ(actor_id);
+    uint8_t actor_tech = tech_unlocked[actor_id];
+    uint8_t atk = 2;
+
+    if (type == UNIT_SCOUT) atk = 1;
+    else if (type == UNIT_WARRIOR || type == UNIT_ARCHER) atk = 2;
+    else if (type == UNIT_HORSEMAN || type == UNIT_SWORDSMAN) atk = 3;
+    else if (type == UNIT_CATAPULT || type == UNIT_KNIGHT) atk = 4;
+
+    if (is_combat_unit(type) && actor_tech >= 4) atk++;
+    if ((type == UNIT_WARRIOR || type == UNIT_SWORDSMAN) && actor_civ == CIV_ROME) atk++;
+    if (actor_civ == CIV_VIKINGS && is_combat_unit(type)) atk++;
+    if (type == UNIT_CATAPULT && target_tile == enemy_city_tile) atk++;
+
+    return atk;
+}
+
 void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty) {
     if (u_idx >= MAX_UNITS || !units[u_idx].active) return;
     Unit *u = &units[u_idx];
@@ -1649,7 +1804,6 @@ void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty
     uint8_t enemy_id = (actor_id == 1) ? 2 : 1;
     uint8_t enemy_city_tile = (actor_id == 1) ? 6 : 5;
     uint8_t friendly_city_tile = (actor_id == 1) ? 5 : 6;
-    uint8_t actor_civ = get_owner_civ(actor_id);
     uint8_t enemy_civ = get_owner_civ(enemy_id);
     uint8_t actor_tech = tech_unlocked[actor_id];
     uint8_t enemy_tech = tech_unlocked[enemy_id];
@@ -1658,12 +1812,7 @@ void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty
     uint8_t dist_x = iabs((int8_t)tx - (int8_t)u->x);
     uint8_t dist_y = iabs((int8_t)ty - (int8_t)u->y);
     uint8_t max_dist = (dist_x > dist_y) ? dist_x : dist_y;
-
-    uint8_t atk = (u->type == UNIT_CATAPULT) ? 4 : 2;
-    if (actor_tech >= 4) atk++;
-    if (u->type == UNIT_WARRIOR && actor_civ == CIV_ROME) atk++;
-    if (actor_civ == CIV_VIKINGS && u->type > UNIT_SETTLER) atk++;
-    if (u->type == UNIT_CATAPULT && world[ty][tx] == enemy_city_tile) atk++;
+    uint8_t atk = get_unit_attack(actor_id, u->type, world[ty][tx]);
 
     if ((u->type == UNIT_ARCHER || u->type == UNIT_CATAPULT) &&
         max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == enemy_id) {
@@ -1694,7 +1843,7 @@ void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty
             } else if (target_u == -1) {
                 u->x = tx;
                 u->y = ty;
-                u->moves = 0;
+                if (u->moves > 0) u->moves--;
                 if (actor_id == my_player_id) play_sfx(2);
                 check_ruins(actor_id, tx, ty);
                 if (world[ty][tx] == enemy_city_tile) {
@@ -1704,6 +1853,7 @@ void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty
                         cities[cap_c].has_library = 0;
                     }
                     world[ty][tx] = friendly_city_tile;
+                    u->moves = 0;
                     if (actor_id == my_player_id) {
                         event_msg = 3;
                         play_sfx(4);
@@ -1737,16 +1887,32 @@ void execute_city_build(uint8_t actor_id, uint8_t cx, uint8_t cy, uint8_t item_i
     uint8_t actor_tech = tech_unlocked[actor_id];
     uint8_t settler_cost = (actor_civ == CIV_EGYPT) ? 8 : 10;
 
-    if (item_idx == 0 && prod[actor_id] >= 6 && unit_at(cx, cy) == -1) {
+    if (item_idx == 5) {
+        if (prod[actor_id] >= 8 && !cities[c_idx].has_library) {
+            prod[actor_id] -= 8;
+            cities[c_idx].has_library = 1;
+        }
+        return;
+    }
+
+    if (unit_at(cx, cy) != -1) return;
+
+    if (item_idx == 0 && prod[actor_id] >= 4) {
+        prod[actor_id] -= 4; spawn_unit(actor_id, UNIT_SCOUT, cx, cy);
+    } else if (item_idx == 1 && prod[actor_id] >= 6) {
         prod[actor_id] -= 6; spawn_unit(actor_id, UNIT_WARRIOR, cx, cy);
-    } else if (item_idx == 1 && actor_tech >= 1 && prod[actor_id] >= 8 && unit_at(cx, cy) == -1) {
+    } else if (item_idx == 2 && actor_tech >= 1 && prod[actor_id] >= 8) {
         prod[actor_id] -= 8; spawn_unit(actor_id, UNIT_ARCHER, cx, cy);
-    } else if (item_idx == 2 && prod[actor_id] >= settler_cost && unit_at(cx, cy) == -1) {
+    } else if (item_idx == 3 && actor_tech >= 1 && prod[actor_id] >= 9) {
+        prod[actor_id] -= 9; spawn_unit(actor_id, UNIT_HORSEMAN, cx, cy);
+    } else if (item_idx == 4 && prod[actor_id] >= settler_cost) {
         prod[actor_id] -= settler_cost; spawn_unit(actor_id, UNIT_SETTLER, cx, cy);
-    } else if (item_idx == 3 && prod[actor_id] >= 8 && !cities[c_idx].has_library) {
-        prod[actor_id] -= 8; cities[c_idx].has_library = 1;
-    } else if (item_idx == 4 && actor_tech >= 5 && prod[actor_id] >= 12 && unit_at(cx, cy) == -1) {
+    } else if (item_idx == 6 && actor_tech >= 4 && prod[actor_id] >= 10) {
+        prod[actor_id] -= 10; spawn_unit(actor_id, UNIT_SWORDSMAN, cx, cy);
+    } else if (item_idx == 7 && actor_tech >= 5 && prod[actor_id] >= 12) {
         prod[actor_id] -= 12; spawn_unit(actor_id, UNIT_CATAPULT, cx, cy);
+    } else if (item_idx == 8 && actor_tech >= 5 && prod[actor_id] >= 14) {
+        prod[actor_id] -= 14; spawn_unit(actor_id, UNIT_KNIGHT, cx, cy);
     }
 }
 
@@ -1760,7 +1926,7 @@ void execute_research_tech(uint8_t actor_id, uint8_t tech_idx) {
 
     if (tech_unlocked[actor_id] == 4) {
         for (i = 0; i < MAX_UNITS; i++) {
-            if (units[i].active && units[i].owner == actor_id && units[i].type > UNIT_SETTLER) {
+            if (units[i].active && units[i].owner == actor_id && is_combat_unit(units[i].type)) {
                 units[i].max_hp++;
                 units[i].hp++;
             }
@@ -1793,7 +1959,7 @@ void collect_player_income(uint8_t owner) {
     }
     for (i = 0; i < MAX_UNITS; i++) {
         if (units[i].active && units[i].owner == owner) {
-            units[i].moves = 1;
+            units[i].moves = get_unit_max_moves(units[i].type);
             if (world[units[i].y][units[i].x] == city_tile && units[i].hp < units[i].max_hp) {
                 units[i].hp++;
             }
@@ -1826,6 +1992,7 @@ void start_new_game(uint8_t is_multiplayer) {
     turn = 1;
     active_turn_id = 1;
     tech_scroll = 0;
+    city_scroll = 0;
     game_over = 0;
     event_msg = 5;
     ui_mode = 0;
@@ -1844,11 +2011,13 @@ void start_new_game(uint8_t is_multiplayer) {
 
         spawn_unit(1, UNIT_SETTLER, 2, 3);
         spawn_unit(1, UNIT_WARRIOR, 3, 3);
+        spawn_unit(1, UNIT_SCOUT, 2, 2);
 
         uint8_t p2x = cur_map_w - 3;
         uint8_t p2y = cur_map_h - 5;
         spawn_unit(2, UNIT_SETTLER, p2x, p2y);
         spawn_unit(2, UNIT_WARRIOR, p2x - 1, p2y - 1);
+        spawn_unit(2, UNIT_SCOUT, p2x, p2y - 1);
 
         if (my_player_id == 1) {
             cur_x = 2; cur_y = 3;
@@ -1886,6 +2055,7 @@ void start_new_game(uint8_t is_multiplayer) {
 
         spawn_unit(1, UNIT_SETTLER, 2, 3);
         spawn_unit(1, UNIT_WARRIOR, 3, 3);
+        spawn_unit(1, UNIT_SCOUT, 2, 2);
     }
 
     play_sfx(4);
@@ -1893,9 +2063,7 @@ void start_new_game(uint8_t is_multiplayer) {
 }
 
 void end_turn_singleplayer(void) {
-    uint8_t i, c;
-    uint8_t ai_atk = (hard_mode ? 3 : 2)
-                   + ((ai_civ == CIV_ROME || ai_civ == CIV_VIKINGS) ? 1 : 0);
+    uint8_t i, c, step;
     uint8_t ai_can_sail = (ai_civ == CIV_VIKINGS || turn >= 8);
 
     turn++;
@@ -1910,7 +2078,7 @@ void end_turn_singleplayer(void) {
 
     for (i = 0; i < MAX_UNITS; i++) {
         if (!units[i].active || units[i].owner != 2) continue;
-        units[i].moves = 1;
+        units[i].moves = get_unit_max_moves(units[i].type);
 
         if (units[i].type == UNIT_SETTLER) {
             uint8_t gx = 0, gy = 0;
@@ -1937,33 +2105,43 @@ void end_turn_singleplayer(void) {
                 }
             }
         } else {
-            uint8_t tx = 2, ty = 3, best_d = 255;
-            for (c = 0; c < MAX_CITIES; c++) {
-                if (cities[c].active && cities[c].owner == 1) {
-                    uint8_t d = iabs((int8_t)cities[c].x - (int8_t)units[i].x) +
-                                iabs((int8_t)cities[c].y - (int8_t)units[i].y);
-                    if (d < best_d) {
-                        best_d = d;
-                        tx = cities[c].x;
-                        ty = cities[c].y;
-                    }
-                }
-            }
-            if (best_d == 255) {
-                for (c = 0; c < MAX_UNITS; c++) {
-                    if (units[c].active && units[c].owner == 1) {
-                        uint8_t d = iabs((int8_t)units[c].x - (int8_t)units[i].x) +
-                                    iabs((int8_t)units[c].y - (int8_t)units[i].y);
+            uint8_t unit_atk = (hard_mode ? 3 : 2)
+                             + ((ai_civ == CIV_ROME || ai_civ == CIV_VIKINGS) ? 1 : 0);
+            if (units[i].type == UNIT_HORSEMAN || units[i].type == UNIT_SWORDSMAN) unit_atk += 1;
+            else if (units[i].type == UNIT_KNIGHT) unit_atk += 2;
+
+            uint8_t max_steps = get_unit_max_moves(units[i].type);
+            for (step = 0; step < max_steps; step++) {
+                if (!units[i].active || units[i].moves == 0) break;
+
+                uint8_t tx = 2, ty = 3, best_d = 255;
+                for (c = 0; c < MAX_CITIES; c++) {
+                    if (cities[c].active && cities[c].owner == 1) {
+                        uint8_t d = iabs((int8_t)cities[c].x - (int8_t)units[i].x) +
+                                    iabs((int8_t)cities[c].y - (int8_t)units[i].y);
                         if (d < best_d) {
                             best_d = d;
-                            tx = units[c].x;
-                            ty = units[c].y;
+                            tx = cities[c].x;
+                            ty = cities[c].y;
                         }
                     }
                 }
-            }
+                if (best_d == 255) {
+                    for (c = 0; c < MAX_UNITS; c++) {
+                        if (units[c].active && units[c].owner == 1) {
+                            uint8_t d = iabs((int8_t)units[c].x - (int8_t)units[i].x) +
+                                        iabs((int8_t)units[c].y - (int8_t)units[i].y);
+                            if (d < best_d) {
+                                best_d = d;
+                                tx = units[c].x;
+                                ty = units[c].y;
+                            }
+                        }
+                    }
+                }
 
-            ai_step_toward(i, tx, ty, ai_can_sail, 1, ai_atk);
+                ai_step_toward(i, tx, ty, ai_can_sail, 1, unit_atk);
+            }
         }
     }
 
@@ -1983,13 +2161,28 @@ void end_turn_singleplayer(void) {
                 }
             }
         }
-    } else if (prod[2] >= 8) {
-        for (c = 0; c < MAX_CITIES; c++) {
-            if (cities[c].active && cities[c].owner == 2 && world[cities[c].y][cities[c].x] == 6) {
-                if (unit_at(cities[c].x, cities[c].y) == -1) {
-                    prod[2] -= 8;
-                    spawn_unit(2, UNIT_WARRIOR, cities[c].x, cities[c].y);
-                    break;
+    } else {
+        uint8_t recruit_type = UNIT_WARRIOR;
+        uint8_t recruit_cost = 8;
+        if (turn >= 14 && prod[2] >= 14) {
+            recruit_type = UNIT_KNIGHT;
+            recruit_cost = 14;
+        } else if (turn >= 10 && prod[2] >= 11) {
+            recruit_type = UNIT_SWORDSMAN;
+            recruit_cost = 11;
+        } else if (turn >= 5 && prod[2] >= 10) {
+            recruit_type = UNIT_HORSEMAN;
+            recruit_cost = 10;
+        }
+
+        if (prod[2] >= recruit_cost) {
+            for (c = 0; c < MAX_CITIES; c++) {
+                if (cities[c].active && cities[c].owner == 2 && world[cities[c].y][cities[c].x] == 6) {
+                    if (unit_at(cities[c].x, cities[c].y) == -1) {
+                        prod[2] -= recruit_cost;
+                        spawn_unit(2, recruit_type, cities[c].x, cities[c].y);
+                        break;
+                    }
                 }
             }
         }
@@ -2393,7 +2586,9 @@ int main(void) {
                             queue_link_packet(make_pkt(PKT_HELLO, u_idx, 0));
                             queue_link_packet(make_pkt(PKT_MOVE, cur_x, cur_y));
                         }
-                        selected_unit = -1;
+                        if (!units[u_idx].active || units[u_idx].moves == 0) {
+                            selected_unit = -1;
+                        }
                         refresh_visibility_and_map();
                     }
                     draw_hud();
@@ -2420,6 +2615,7 @@ int main(void) {
                         selected_unit = -1;
                         ui_mode = 2;
                         menu_idx = 0;
+                        city_scroll = 0;
                         play_sfx(2);
                         update_sprites();
                         draw_city_menu();
@@ -2473,21 +2669,32 @@ int main(void) {
 
                 if (pressed & KEY_UP) {
                     if (menu_idx > 0) menu_idx--;
-                    else menu_idx = 4;
+                    else menu_idx = NUM_BUILD_ITEMS - 1;
+                    if (menu_idx < city_scroll) city_scroll = menu_idx;
+                    else if (menu_idx >= city_scroll + 4) city_scroll = menu_idx - 3;
                     play_sfx(1);
                 } else if (pressed & KEY_DOWN) {
-                    if (menu_idx < 4) menu_idx++;
+                    if (menu_idx < NUM_BUILD_ITEMS - 1) menu_idx++;
                     else menu_idx = 0;
+                    if (menu_idx < city_scroll) city_scroll = menu_idx;
+                    else if (menu_idx >= city_scroll + 4) city_scroll = menu_idx - 3;
                     play_sfx(1);
                 }
 
                 if (pressed & KEY_A) {
                     uint8_t built = 0;
-                    if (menu_idx == 0 && prod[my_player_id] >= 6 && unit_at(cur_x, cur_y) == -1) built = 1;
-                    else if (menu_idx == 1 && my_tech >= 1 && prod[my_player_id] >= 8 && unit_at(cur_x, cur_y) == -1) built = 1;
-                    else if (menu_idx == 2 && prod[my_player_id] >= settler_cost && unit_at(cur_x, cur_y) == -1) built = 1;
-                    else if (menu_idx == 3 && prod[my_player_id] >= 8 && c_idx != -1 && !cities[c_idx].has_library) built = 1;
-                    else if (menu_idx == 4 && my_tech >= 5 && prod[my_player_id] >= 12 && unit_at(cur_x, cur_y) == -1) built = 1;
+                    if (menu_idx == 5) {
+                        if (prod[my_player_id] >= 8 && c_idx != -1 && !cities[c_idx].has_library) built = 1;
+                    } else if (unit_at(cur_x, cur_y) == -1) {
+                        if (menu_idx == 0 && prod[my_player_id] >= 4) built = 1;
+                        else if (menu_idx == 1 && prod[my_player_id] >= 6) built = 1;
+                        else if (menu_idx == 2 && my_tech >= 1 && prod[my_player_id] >= 8) built = 1;
+                        else if (menu_idx == 3 && my_tech >= 1 && prod[my_player_id] >= 9) built = 1;
+                        else if (menu_idx == 4 && prod[my_player_id] >= settler_cost) built = 1;
+                        else if (menu_idx == 6 && my_tech >= 4 && prod[my_player_id] >= 10) built = 1;
+                        else if (menu_idx == 7 && my_tech >= 5 && prod[my_player_id] >= 12) built = 1;
+                        else if (menu_idx == 8 && my_tech >= 5 && prod[my_player_id] >= 14) built = 1;
+                    }
 
                     if (built) {
                         execute_city_build(my_player_id, cur_x, cur_y, menu_idx);
