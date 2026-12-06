@@ -97,15 +97,15 @@ const char *map_size_names[3] = {
 };
 
 const char *game_pace_names[3] = {
-    "QUICK    (0.75X)",
-    "STANDARD (1.0X) ",
-    "EPIC     (1.5X) "
+    "QUICK    (1.25X)",
+    "STANDARD (1.75X)",
+    "EPIC     (2.5X) "
 };
 
 const char *game_pace_descs[3] = {
-    "25% CHEAPER TECHS & UNITS",
-    "BALANCED CLASSIC PACING",
-    "50% HIGHER TECH/PROD COSTS"
+    "+25% HIGHER TECH/PROD COSTS",
+    "+75% HIGHER TECH/PROD COSTS",
+    "2.5X TECH/PROD FOR LONG WARS"
 };
 
 const uint8_t map_dims[3] = { 16, 24, 32 };
@@ -368,7 +368,7 @@ Unit units[MAX_UNITS];
 City cities[MAX_CITIES];
 
 uint8_t map_size_idx = 0; // 0=16x16, 1=24x24, 2=32x32
-uint8_t game_pace = 1;    // 0=Quick (0.75x), 1=Standard (1.0x), 2=Epic (1.5x)
+uint8_t game_pace = 1;    // 0=Quick (1.25x), 1=Standard (1.75x), 2=Epic (2.5x)
 uint8_t cur_map_w = 16;
 uint8_t cur_map_h = 16;
 
@@ -431,14 +431,16 @@ uint32_t rng_state = 0x12345678u;
 
 uint8_t iabs(int8_t v) { return (v < 0) ? -v : v; }
 
-// Dynamic cost scaling by Game Pace (Tutorial always uses Standard 1.0x)
+// Dynamic cost scaling by Game Pace (Tutorial keeps 1.0x; Quick=1.25x, Standard=1.75x, Epic=2.5x)
 uint16_t scale_cost(uint16_t base_cost) {
-    if (tutorial_mode || game_pace == 1) return base_cost;
+    if (tutorial_mode) return base_cost;
     if (game_pace == 0) {
-        uint16_t v = (base_cost * 3 + 2) / 4; // 0.75x rounded
-        return (v < 1) ? 1 : v;
+        return (base_cost * 5 + 2) / 4; // 1.25x rounded
     }
-    return (base_cost * 3 + 1) / 2; // 1.5x rounded
+    if (game_pace == 1) {
+        return (base_cost * 7 + 2) / 4; // 1.75x rounded
+    }
+    return (base_cost * 5 + 1) / 2;     // 2.5x rounded
 }
 
 uint16_t get_tech_cost(uint8_t tech_idx) {
@@ -596,7 +598,7 @@ uint8_t check_save_exists(void) {
     SaveData sd;
     sram_read_bytes(0, &sd, sizeof(SaveData));
     if (sd.magic[0] != 'P' || sd.magic[1] != 'C' || sd.magic[2] != 'I' ||
-        sd.magic[3] != 'V' || sd.magic[4] != '2' || sd.magic[5] != '7') {
+        sd.magic[3] != 'V' || sd.magic[4] != '2' || sd.magic[5] != '8') {
         has_save_file = 0;
         return 0;
     }
@@ -621,7 +623,7 @@ void save_game_to_sram(void) {
     uint16_t x, y, i;
 
     sd.magic[0] = 'P'; sd.magic[1] = 'C'; sd.magic[2] = 'I'; sd.magic[3] = 'V';
-    sd.magic[4] = '2'; sd.magic[5] = '7'; sd.magic[6] = 0;   sd.magic[7] = 0;
+    sd.magic[4] = '2'; sd.magic[5] = '8'; sd.magic[6] = 0;   sd.magic[7] = 0;
     sd.map_size_idx = map_size_idx;
     sd.cur_map_w = cur_map_w;
     sd.cur_map_h = cur_map_h;
