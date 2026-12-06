@@ -92,8 +92,8 @@ const char *map_size_names[3] = {
 
 const uint8_t map_dims[3] = { 16, 24, 32 };
 
-// 8x8 1bpp font bitmaps (Index 48 = solid HUD banner backdrop, Index 49 = banner bottom gold trim)
-const uint8_t font_1bpp[50][8] = {
+// 8x8 1bpp font bitmaps (Index 48 = solid banner fill, Index 49 = bottom gold trim, Index 50 = top gold trim)
+const uint8_t font_1bpp[51][8] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // 0: space
     {0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00}, // 1: A
     {0x7C,0x66,0x66,0x7C,0x66,0x66,0x7C,0x00}, // 2: B
@@ -142,8 +142,9 @@ const uint8_t font_1bpp[50][8] = {
     {0x06,0x06,0x0C,0x18,0x30,0x60,0x60,0x00}, // 45: /
     {0x18,0x18,0x18,0x18,0x18,0x00,0x18,0x00}, // 46: !
     {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00}, // 47: .
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // 48: solid banner fill (custom packed)
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF}  // 49: solid banner with bottom trim
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // 48: solid banner fill
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF}, // 49: solid banner with bottom trim
+    {0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00}  // 50: solid banner with top trim
 };
 
 // Multi-tone 16x16 4bpp Pixel Art
@@ -199,8 +200,6 @@ const char *terrain_art[8][16] = {
 };
 
 // Detailed 16x16 4bpp Sprites (10 entries: 0=Cursor, 1..8=Unit Types, 9=Enemy Raider)
-// Palette indices: 1=primary armor/tunic, 2=gold/trim, 3=black outline,
-//                  4=skin/wood, 5=steel/highlight, 6=shadow/leather/horse
 const char *sprite_art[10][16] = {
     { // 0: Tactical Corner Reticle Cursor
         "333333....333333","325523....325523","323333....333323","353..........353",
@@ -208,49 +207,49 @@ const char *sprite_art[10][16] = {
         "................","................","333..........333","323..........323",
         "353..........353","323333....333323","325523....325523","333333....333333"
     },
-    { // 1: Settler (expedition wagon & pioneer)
+    { // 1: Settler
         "......3333......",".....355553.....","....35222253....","....35244253....",
         "....35444453....","...3333333333...","..311111111113..","..312211112213..",
         "..311111111113..","..333333333333..","...3623..3623...","...3263..3263...",
         "....33....33....","................","................","................"
     },
-    { // 2: Warrior (crested helm, shield & broadsword)
+    { // 2: Warrior
         "......3333......",".....325523.....",".....313313.....","......3443......",
         "..35.311113.33..",".32533122133663.",".35133111133623.",".35133111133663.",
         "..33..3113..33..",".....313313.....",".....313313.....","....36633663....",
         "....333..333....","................","................","................"
     },
-    { // 3: Archer (hooded ranger & recurve longbow)
+    { // 3: Archer
         ".....3333.......","....311113..33..","....3143343.343.",".....34443.343..",
         "....31111343....","...312211353....","...311111353....","....31111343....",
         ".....3113.343...","....313313.343..","....313313..33..","...36633663.....",
         "...333..333.....","................","................","................"
     },
-    { // 4: Catapult (heavy timber siege engine & boulder)
+    { // 4: Catapult
         "..........3333..",".........355553.","........35566553",".......33333333.",
         "......3443......",".....3443..33...","....3443..3443..","..3333333334433.",
         ".344444444444443",".312211111122113",".333333333333333","..3623....3623..",
         "..3263....3263..","...33......33...","................","................"
     },
-    { // 5: Scout (feathered cap, cloak & walking staff)
+    { // 5: Scout
         ".....3333.......","....312213..353.","...31111113.343.",".....34443..343.",
         "....311113..343.","...31122113.343.","..3111111113343.","...31311313.343.",
         ".....3113...343.","....363363..343.","....363363..343.","...36633663.333.",
         "...333..333.....","................","................","................"
     },
-    { // 6: Horseman (mounted rider with spear on warhorse)
+    { // 6: Horseman
         "......333...353.",".....31113..353.","......3443..343.",".....312213.343.",
         "...333111133343.","..3666111166343.",".36466666666643.","3633666666666343",
         "33..363333363.33","....363....363..","....363....363..","...333......333.",
         "................","................","................","................"
     },
-    { // 7: Swordsman (full plate helm, tower shield & greatsword)
+    { // 7: Swordsman
         ".....333333.....","....35522553....","....35333353....","....35455453....",
         "..3535122153333.",".355351111535253",".352355555535153",".355351111535253",
         "..33.351153.333.",".....353353.....","....35533553....","....35533553....",
         "...3333..3333...","................","................","................"
     },
-    { // 8: Knight (plumed heavy cavalry on barded warhorse)
+    { // 8: Knight
         ".....3223....353","....355553...353","....353353...353","...35512153..343",
         "..35551115533343",".312155555121343","3111155555111143","3533121112135343",
         "33..35333353..33","....363....363..","....353....353..","...333......333.",
@@ -371,6 +370,7 @@ uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t tech_scroll = 0;
 uint8_t city_scroll = 0;
+uint8_t inspect_open = 0;
 uint8_t game_over = 0;
 uint8_t anim_timer = 0;
 uint8_t event_msg = 0;
@@ -380,9 +380,9 @@ uint16_t dpad_hold_dir = 0;
 uint8_t dpad_hold_timer = 0;
 
 // Multiplayer Link State
-uint8_t link_mode = 0;      // 0 = Single-Player vs AI, 1 = 2P Link Cable
-uint8_t my_player_id = 1;   // 1 = Host (Blue), 2 = Client (Red)
-uint8_t active_turn_id = 1; // Whose turn it currently is (1 or 2)
+uint8_t link_mode = 0;
+uint8_t my_player_id = 1;
+uint8_t active_turn_id = 1;
 uint16_t link_seed_lo = 0;
 uint16_t link_seed_hi = 0;
 uint8_t peer_civ = CIV_VIKINGS;
@@ -426,6 +426,30 @@ uint8_t get_unit_max_moves(uint8_t type) {
 
 uint8_t is_combat_unit(uint8_t type) {
     return (type != UNIT_SETTLER);
+}
+
+const char *get_unit_name(uint8_t type) {
+    if (type == UNIT_SETTLER) return "SETTLER";
+    if (type == UNIT_WARRIOR) return "WARRIOR";
+    if (type == UNIT_ARCHER) return "ARCHER";
+    if (type == UNIT_CATAPULT) return "CATAPULT";
+    if (type == UNIT_SCOUT) return "SCOUT";
+    if (type == UNIT_HORSEMAN) return "HORSEMAN";
+    if (type == UNIT_SWORDSMAN) return "SWORDSMAN";
+    if (type == UNIT_KNIGHT) return "KNIGHT";
+    return "UNIT";
+}
+
+const char *get_unit_desc(uint8_t type) {
+    if (type == UNIT_SETTLER) return "PRESS B TO FOUND A NEW CITY";
+    if (type == UNIT_WARRIOR) return "BASIC MELEE INFANTRY (MV:1)";
+    if (type == UNIT_ARCHER) return "RANGED BOWMAN (ATK RNG:2)";
+    if (type == UNIT_CATAPULT) return "SIEGE ENGINE (RNG:2 +1 CITY)";
+    if (type == UNIT_SCOUT) return "RECON UNIT (MV:2, SIGHT:2)";
+    if (type == UNIT_HORSEMAN) return "FAST CAVALRY (2 MOVES/TRN)";
+    if (type == UNIT_SWORDSMAN) return "HEAVY ARMORED INFANTRY";
+    if (type == UNIT_KNIGHT) return "ELITE HEAVY CAVALRY (MV:2)";
+    return "MILITARY UNIT";
 }
 
 // =========================================================================
@@ -607,6 +631,7 @@ uint8_t load_game_from_sram(void) {
     selected_unit = -1;
     tech_scroll = 0;
     city_scroll = 0;
+    inspect_open = 0;
     game_over = 0;
     event_msg = 6;
     ui_mode = 0;
@@ -962,6 +987,11 @@ void init_graphics(void) {
         bg_vram[49 * 8 + row] = 0x44444444u;
     }
     bg_vram[49 * 8 + 7] = 0x22222222u;
+    // Tile 50: Solid dark navy banner tile with gold top border line
+    bg_vram[50 * 8 + 0] = 0x22222222u;
+    for (row = 1; row < 8; row++) {
+        bg_vram[50 * 8 + row] = 0x44444444u;
+    }
 
     for (t = 0; t < 8; t++) {
         upload_16x16_art(bg_vram, TILE_OFFSET + t * 4, terrain_art[t]);
@@ -1044,6 +1074,16 @@ void clear_hud_layer(void) {
     uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(27);
     uint16_t i;
     for (i = 0; i < 32 * 32; i++) hud_map[i] = 0;
+}
+
+void clear_hud_rows(uint8_t start_y, uint8_t end_y) {
+    uint16_t *hud_map = (uint16_t *)SCREEN_BASE_BLOCK(27);
+    uint8_t y, x;
+    for (y = start_y; y <= end_y; y++) {
+        for (x = 0; x < 32; x++) {
+            hud_map[y * 32 + x] = 0;
+        }
+    }
 }
 
 int8_t unit_at(uint8_t x, uint8_t y) {
@@ -1212,7 +1252,7 @@ void update_sprites(void) {
             if (units[i].owner == 1) {
                 tile = units[i].type * 4;
             } else {
-                if (units[i].type == UNIT_WARRIOR) tile = 36; // Raider sprite for basic AI warrior
+                if (units[i].type == UNIT_WARRIOR) tile = 36;
                 else tile = units[i].type * 4;
             }
             uint16_t pal = (units[i].owner == 1) ? 1 : 2;
@@ -1223,6 +1263,95 @@ void update_sprites(void) {
             OAM[i + 1].attr0 = OBJ_DISABLE;
         }
     }
+}
+
+uint8_t get_unit_attack(uint8_t actor_id, uint8_t type, uint8_t target_tile) {
+    uint8_t enemy_city_tile = (actor_id == 1) ? 6 : 5;
+    uint8_t actor_civ = get_owner_civ(actor_id);
+    uint8_t actor_tech = tech_unlocked[actor_id];
+    uint8_t atk = 2;
+
+    if (type == UNIT_SCOUT) atk = 1;
+    else if (type == UNIT_WARRIOR || type == UNIT_ARCHER) atk = 2;
+    else if (type == UNIT_HORSEMAN || type == UNIT_SWORDSMAN) atk = 3;
+    else if (type == UNIT_CATAPULT || type == UNIT_KNIGHT) atk = 4;
+
+    if (is_combat_unit(type) && actor_tech >= 4) atk++;
+    if ((type == UNIT_WARRIOR || type == UNIT_SWORDSMAN) && actor_civ == CIV_ROME) atk++;
+    if (actor_civ == CIV_VIKINGS && is_combat_unit(type)) atk++;
+    if (type == UNIT_CATAPULT && target_tile == enemy_city_tile) atk++;
+
+    return atk;
+}
+
+void draw_tile_inspector(void) {
+    int8_t hover_u = unit_at(cur_x, cur_y);
+    int8_t hover_c = city_at(cur_x, cur_y);
+    uint8_t tile_fog = fog[cur_y][cur_x];
+    uint8_t t = world[cur_y][cur_x];
+    char line15[48];
+    char line16[48];
+    char line17[48];
+    char line18[48];
+
+    if (tile_fog == FOG_UNEXPLORED) {
+        sprintf(line15, "UNCHARTED TERRITORY (%u,%u)", cur_x, cur_y);
+        sprintf(line16, "MOVE UNITS NEARBY TO EXPLORE");
+        sprintf(line17, "HIDDEN TERRAIN & ENEMY FORCES");
+        sprintf(line18, "R OR B: CLOSE INSPECTOR");
+    } else if (hover_u != -1 && (units[hover_u].owner == my_player_id || tile_fog == FOG_VISIBLE)) {
+        Unit *u = &units[hover_u];
+        uint8_t u_atk = get_unit_attack(u->owner, u->type, 1);
+        uint8_t u_rng = (u->type == UNIT_ARCHER || u->type == UNIT_CATAPULT) ? 2 : 1;
+        const char *side = (u->owner == my_player_id) ? "YOU" : (link_mode ? "P2" : "AI");
+        sprintf(line15, "%s (%s)  HP:%u/%u", get_unit_name(u->type), side, u->hp, u->max_hp);
+        sprintf(line16, "ATK:%u  MOVES:%u/%u  RNG:%u", u_atk, u->moves, get_unit_max_moves(u->type), u_rng);
+        sprintf(line17, "%s", get_unit_desc(u->type));
+        sprintf(line18, "R OR B: CLOSE INSPECTOR");
+    } else if (t == 5 || t == 6) {
+        uint8_t is_mine = ((my_player_id == 1 && t == 5) || (my_player_id == 2 && t == 6));
+        uint8_t has_lib = (hover_c != -1) ? cities[hover_c].has_library : 0;
+        sprintf(line15, "%s (%u,%u) %s", is_mine ? "YOUR CITY" : "ENEMY CITADEL",
+                cur_x, cur_y, has_lib ? "[LIB]" : "");
+        sprintf(line16, "BASE YIELD: +4 PROD  +4 SCI");
+        sprintf(line17, is_mine ? "PRESS B TO BUILD UNITS/LIB" : "CAPTURE ALL CITADELS TO WIN");
+        sprintf(line18, "R OR B: CLOSE INSPECTOR");
+    } else if (t == 1) {
+        sprintf(line15, "PLAINS (%u,%u)", cur_x, cur_y);
+        sprintf(line16, "OPEN GRASSLAND TERRAIN");
+        sprintf(line17, "IDEAL FOR FOUNDING NEW CITIES");
+        sprintf(line18, "R OR B: CLOSE INSPECTOR");
+    } else if (t == 2) {
+        sprintf(line15, "DEEP FOREST (%u,%u)", cur_x, cur_y);
+        sprintf(line16, "CITY BONUS: +2 PROD PER TURN");
+        sprintf(line17, "GIVES +2 PROD TO ADJ CITIES");
+        sprintf(line18, "R OR B: CLOSE INSPECTOR");
+    } else if (t == 3) {
+        sprintf(line15, "ALPINE MOUNTAIN (%u,%u)", cur_x, cur_y);
+        sprintf(line16, "CITY BONUS: +3 SCI PER TURN");
+        sprintf(line17, "GIVES +3 SCI TO ADJ CITIES");
+        sprintf(line18, "R OR B: CLOSE INSPECTOR");
+    } else if (t == 4) {
+        sprintf(line15, "OCEAN WATER (%u,%u)", cur_x, cur_y);
+        sprintf(line16, "IMPASSABLE WITHOUT SAILING");
+        sprintf(line17, "RESEARCH SAILING (T2) TO CROSS");
+        sprintf(line18, "R OR B: CLOSE INSPECTOR");
+    } else {
+        sprintf(line15, "ANCIENT RUINS (%u,%u)", cur_x, cur_y);
+        sprintf(line16, "REWARD: +10 SCI & +5 PROD");
+        sprintf(line17, "MOVE ANY UNIT ONTO TILE");
+        sprintf(line18, "R OR B: CLOSE INSPECTOR");
+    }
+
+    line15[30] = '\0';
+    line16[30] = '\0';
+    line17[30] = '\0';
+    line18[30] = '\0';
+
+    print_banner_at(0, 15, line15, 50);
+    print_banner_at(0, 16, line16, 48);
+    print_banner_at(0, 17, line17, 48);
+    print_banner_at(0, 18, line18, 48);
 }
 
 void draw_title_screen(void) {
@@ -1371,13 +1500,14 @@ void draw_help_screen(void) {
     print_at(3, 4,  "A: SELECT / MOVE / ATTACK");
     print_at(3, 5,  "B ON SETTLER: FOUND CITY");
     print_at(3, 6,  "B ON CITY: BUILD UNITS/LIB");
-    print_at(3, 7,  "SELECT: TECH TREE   L/R: MENU");
-    print_at(3, 8,  "START: END TURN");
+    print_at(3, 7,  "R: INSPECT TILE/UNIT INFO");
+    print_at(3, 8,  "SELECT: TECH   L: SYSTEM MENU");
+    print_at(3, 9,  "START: END TURN");
 
-    print_at(3, 10, "-FAST CAVALRY & SCOUTS-");
-    print_at(3, 11, "SCOUT/HORSE/KNIGHT MOVE 2!");
-    print_at(3, 12, "ARCHER & CATAPULT RANGE 2!");
-    print_at(3, 13, "2P LINKBOY MULTIPLAYER READY");
+    print_at(3, 11, "-FAST CAVALRY & SCOUTS-");
+    print_at(3, 12, "SCOUT/HORSE/KNIGHT MOVE 2!");
+    print_at(3, 13, "ARCHER & CATAPULT RANGE 2!");
+    print_at(3, 14, "2P LINKBOY MULTIPLAYER READY");
 
     print_at(3, 17, "PRESS B TO RETURN");
 }
@@ -1422,70 +1552,49 @@ void draw_hud(void) {
         print_banner_at(0, 1, "GAME SAVED TO SRAM!", 49);
     } else if (selected_unit != -1) {
         Unit *u = &units[selected_unit];
-        const char *uname = "UNIT";
-        if (u->type == UNIT_SETTLER) uname = "SETTLER";
-        else if (u->type == UNIT_WARRIOR) uname = "WARRIOR";
-        else if (u->type == UNIT_ARCHER) uname = "ARCHER";
-        else if (u->type == UNIT_CATAPULT) uname = "CATAPULT";
-        else if (u->type == UNIT_SCOUT) uname = "SCOUT";
-        else if (u->type == UNIT_HORSEMAN) uname = "HORSEMAN";
-        else if (u->type == UNIT_SWORDSMAN) uname = "SWORDSMN";
-        else if (u->type == UNIT_KNIGHT) uname = "KNIGHT";
-
         if (u->type == UNIT_SETTLER) {
-            sprintf(line1, "SETTLER HP:%u/%u B:FOUND CITY", u->hp, u->max_hp);
+            sprintf(line1, "SETTLER HP:%u/%u B:CITY R:INFO", u->hp, u->max_hp);
         } else {
-            sprintf(line1, "%s HP:%u/%u MV:%u B:CNCL", uname, u->hp, u->max_hp, u->moves);
+            sprintf(line1, "%s HP:%u/%u MV:%u R:INFO", get_unit_name(u->type), u->hp, u->max_hp, u->moves);
         }
         line1[30] = '\0';
         print_banner_at(0, 1, line1, 49);
     } else if (tile_fog == FOG_UNEXPLORED) {
-        print_banner_at(0, 1, "UNCHARTED FOG OF WAR", 49);
+        print_banner_at(0, 1, "FOG OF WAR        R:INSPECT", 49);
     } else if (hover_u != -1 && units[hover_u].owner == my_player_id) {
         Unit *hu = &units[hover_u];
-        const char *hname = "UNIT";
-        if (hu->type == UNIT_SETTLER) hname = "SETTLER";
-        else if (hu->type == UNIT_WARRIOR) hname = "WARRIOR";
-        else if (hu->type == UNIT_ARCHER) hname = "ARCHER";
-        else if (hu->type == UNIT_CATAPULT) hname = "CATAPULT";
-        else if (hu->type == UNIT_SCOUT) hname = "SCOUT";
-        else if (hu->type == UNIT_HORSEMAN) hname = "HORSEMAN";
-        else if (hu->type == UNIT_SWORDSMAN) hname = "SWORDSMAN";
-        else if (hu->type == UNIT_KNIGHT) hname = "KNIGHT";
-
         if (hu->type == UNIT_SETTLER) {
-            sprintf(line1, "SETTLER HP:%u/%u B:NEW CITY", hu->hp, hu->max_hp);
+            sprintf(line1, "SETTLER HP:%u/%u B:CITY R:INFO", hu->hp, hu->max_hp);
         } else {
-            sprintf(line1, "%s HP:%u/%u MV:%u A:SEL", hname, hu->hp, hu->max_hp, hu->moves);
+            sprintf(line1, "%s HP:%u/%u MV:%u R:INFO", get_unit_name(hu->type), hu->hp, hu->max_hp, hu->moves);
         }
         line1[30] = '\0';
         print_banner_at(0, 1, line1, 49);
     } else if (hover_u != -1 && units[hover_u].owner == enemy_id && tile_fog == FOG_VISIBLE) {
         Unit *eu = &units[hover_u];
-        const char *ename = "ENEMY";
-        if (eu->type == UNIT_SETTLER) ename = "ENEMY SETTLER";
-        else if (eu->type == UNIT_WARRIOR) ename = "ENEMY WARRIOR";
-        else if (eu->type == UNIT_ARCHER) ename = "ENEMY ARCHER";
-        else if (eu->type == UNIT_CATAPULT) ename = "ENEMY CATAPULT";
-        else if (eu->type == UNIT_SCOUT) ename = "ENEMY SCOUT";
-        else if (eu->type == UNIT_HORSEMAN) ename = "ENEMY HORSEMAN";
-        else if (eu->type == UNIT_SWORDSMAN) ename = "ENEMY SWORDSMAN";
-        else if (eu->type == UNIT_KNIGHT) ename = "ENEMY KNIGHT";
-        sprintf(line1, "%s HP:%u/%u", ename, eu->hp, eu->max_hp);
+        sprintf(line1, "ENEMY %s HP:%u/%u R:INFO", get_unit_name(eu->type), eu->hp, eu->max_hp);
         line1[30] = '\0';
         print_banner_at(0, 1, line1, 49);
     } else if ((my_player_id == 1 && world[cur_y][cur_x] == 5) ||
                (my_player_id == 2 && world[cur_y][cur_x] == 6)) {
-        print_banner_at(0, 1, "CITY: B=BUILD  SEL:TECH L:MENU", 49);
+        print_banner_at(0, 1, "CITY: B=BUILD R:INFO SEL:TECH", 49);
     } else if ((my_player_id == 1 && world[cur_y][cur_x] == 6) ||
                (my_player_id == 2 && world[cur_y][cur_x] == 5)) {
-        print_banner_at(0, 1, "ENEMY CITY: CAPTURE ALL TO WIN", 49);
+        print_banner_at(0, 1, "ENEMY CITY        R:INSPECT", 49);
     } else if (world[cur_y][cur_x] == 7) {
-        print_banner_at(0, 1, "RUINS: MOVE UNIT FOR +10 SCI", 49);
+        print_banner_at(0, 1, "RUINS (+10S/+5P)  R:INSPECT", 49);
     } else if (world[cur_y][cur_x] == 3) {
-        print_banner_at(0, 1, "MOUNTAIN: +3 SCI TO ADJ CITY", 49);
+        print_banner_at(0, 1, "MOUNTAIN (+3 SCI) R:INSPECT", 49);
+    } else if (world[cur_y][cur_x] == 2) {
+        print_banner_at(0, 1, "FOREST (+2 PROD)  R:INSPECT", 49);
     } else {
-        print_banner_at(0, 1, "A:SEL  SEL:TECH  L:MENU ST:END", 49);
+        print_banner_at(0, 1, "A:SEL R:INFO SEL:TECH L:MENU", 49);
+    }
+
+    if (inspect_open) {
+        draw_tile_inspector();
+    } else {
+        clear_hud_rows(15, 19);
     }
 }
 
@@ -1777,25 +1886,6 @@ void check_ruins(uint8_t owner, uint8_t x, uint8_t y) {
     }
 }
 
-uint8_t get_unit_attack(uint8_t actor_id, uint8_t type, uint8_t target_tile) {
-    uint8_t enemy_city_tile = (actor_id == 1) ? 6 : 5;
-    uint8_t actor_civ = get_owner_civ(actor_id);
-    uint8_t actor_tech = tech_unlocked[actor_id];
-    uint8_t atk = 2;
-
-    if (type == UNIT_SCOUT) atk = 1;
-    else if (type == UNIT_WARRIOR || type == UNIT_ARCHER) atk = 2;
-    else if (type == UNIT_HORSEMAN || type == UNIT_SWORDSMAN) atk = 3;
-    else if (type == UNIT_CATAPULT || type == UNIT_KNIGHT) atk = 4;
-
-    if (is_combat_unit(type) && actor_tech >= 4) atk++;
-    if ((type == UNIT_WARRIOR || type == UNIT_SWORDSMAN) && actor_civ == CIV_ROME) atk++;
-    if (actor_civ == CIV_VIKINGS && is_combat_unit(type)) atk++;
-    if (type == UNIT_CATAPULT && target_tile == enemy_city_tile) atk++;
-
-    return atk;
-}
-
 void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty) {
     if (u_idx >= MAX_UNITS || !units[u_idx].active) return;
     Unit *u = &units[u_idx];
@@ -1993,6 +2083,7 @@ void start_new_game(uint8_t is_multiplayer) {
     active_turn_id = 1;
     tech_scroll = 0;
     city_scroll = 0;
+    inspect_open = 0;
     game_over = 0;
     event_msg = 5;
     ui_mode = 0;
@@ -2532,7 +2623,7 @@ int main(void) {
                         hide_all_sprites();
                         draw_title_screen();
                     }
-                } else if (pressed & (KEY_B | KEY_L | KEY_R)) {
+                } else if (pressed & (KEY_B | KEY_L)) {
                     ui_mode = 0;
                     play_sfx(1);
                     enter_map_mode();
@@ -2559,13 +2650,19 @@ int main(void) {
             else if (ui_mode == 0) {
                 uint8_t my_turn = (!link_mode || active_turn_id == my_player_id);
 
-                if (pressed & (KEY_L | KEY_R)) {
+                if (pressed & KEY_R) {
+                    inspect_open = !inspect_open;
+                    play_sfx(1);
+                    draw_hud();
+                } else if (pressed & KEY_L) {
+                    inspect_open = 0;
                     ui_mode = 7;
                     menu_idx = 0;
                     play_sfx(2);
                     update_sprites();
                     draw_pause_menu();
                 } else if (my_turn && (pressed & KEY_SELECT)) {
+                    inspect_open = 0;
                     ui_mode = 1;
                     menu_idx = 0;
                     tech_scroll = 0;
@@ -2612,6 +2709,7 @@ int main(void) {
                         refresh_visibility_and_map();
                         draw_hud();
                     } else if (world[cur_y][cur_x] == my_city_tile) {
+                        inspect_open = 0;
                         selected_unit = -1;
                         ui_mode = 2;
                         menu_idx = 0;
@@ -2623,8 +2721,13 @@ int main(void) {
                         selected_unit = -1;
                         play_sfx(1);
                         draw_hud();
+                    } else if (inspect_open) {
+                        inspect_open = 0;
+                        play_sfx(1);
+                        draw_hud();
                     }
                 } else if (my_turn && (pressed & KEY_START)) {
+                    inspect_open = 0;
                     if (link_mode) {
                         queue_link_packet(make_pkt(PKT_END_TURN, 0, 0));
                         end_turn_multiplayer(my_player_id);
