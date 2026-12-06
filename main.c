@@ -382,6 +382,10 @@ uint8_t game_over = 0;
 uint8_t anim_timer = 0;
 uint8_t event_msg = 0;
 
+// Interactive Tutorial state (0 = normal game, 1..8 = active tutorial steps)
+uint8_t tutorial_mode = 0;
+uint8_t tut_step = 0;
+
 // Fast Cursor DAS (Delayed Auto-Shift) state
 uint16_t dpad_hold_dir = 0;
 uint8_t dpad_hold_timer = 0;
@@ -565,7 +569,7 @@ uint8_t check_save_exists(void) {
 }
 
 void save_game_to_sram(void) {
-    if (link_mode) return;
+    if (link_mode || tutorial_mode) return;
     SaveData sd;
     uint16_t x, y, i;
 
@@ -607,6 +611,8 @@ uint8_t load_game_from_sram(void) {
 
     sram_read_bytes(0, &sd, sizeof(SaveData));
     link_mode = 0;
+    tutorial_mode = 0;
+    tut_step = 0;
     my_player_id = 1;
     active_turn_id = 1;
     map_size_idx = sd.map_size_idx;
@@ -1370,27 +1376,29 @@ void draw_title_screen(void) {
     clear_hud_layer();
     REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
 
-    print_at(5, 2,  "====================");
-    print_at(5, 3,  "*    POCKET CIV    *");
-    print_at(5, 4,  "====================");
+    print_at(5, 1,  "====================");
+    print_at(5, 2,  "*    POCKET CIV    *");
+    print_at(5, 3,  "====================");
 
     if (has_save_file) {
-        print_at(6, 6,  (menu_idx == 0) ? "> CONTINUE GAME" : "  CONTINUE GAME");
+        print_at(6, 5,  (menu_idx == 0) ? "> CONTINUE GAME" : "  CONTINUE GAME");
         sprintf(buf, "(%s %UX%U T%u)", civ_names[saved_civ_preview],
                 map_dims[saved_size_preview], map_dims[saved_size_preview], saved_turn_preview);
-        print_at(7, 7, buf);
+        print_at(7, 6, buf);
 
-        print_at(6, 9,  (menu_idx == 1) ? "> 1P CAMPAIGN" : "  1P CAMPAIGN");
-        print_at(6, 11, (menu_idx == 2) ? "> 2P LINK BATTLE" : "  2P LINK BATTLE");
-        print_at(6, 13, (menu_idx == 3) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
+        print_at(6, 8,  (menu_idx == 1) ? "> 1P CAMPAIGN" : "  1P CAMPAIGN");
+        print_at(6, 10, (menu_idx == 2) ? "> 2P LINK BATTLE" : "  2P LINK BATTLE");
+        print_at(6, 12, (menu_idx == 3) ? "> TUTORIAL" : "  TUTORIAL");
+        print_at(6, 14, (menu_idx == 4) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
                                         : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
-        print_at(6, 15, (menu_idx == 4) ? "> HOW TO PLAY" : "  HOW TO PLAY");
+        print_at(6, 16, (menu_idx == 5) ? "> HOW TO PLAY" : "  HOW TO PLAY");
     } else {
-        print_at(6, 7,  (menu_idx == 0) ? "> 1P CAMPAIGN" : "  1P CAMPAIGN");
-        print_at(6, 9,  (menu_idx == 1) ? "> 2P LINK BATTLE" : "  2P LINK BATTLE");
-        print_at(6, 11, (menu_idx == 2) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
+        print_at(6, 6,  (menu_idx == 0) ? "> 1P CAMPAIGN" : "  1P CAMPAIGN");
+        print_at(6, 8,  (menu_idx == 1) ? "> 2P LINK BATTLE" : "  2P LINK BATTLE");
+        print_at(6, 10, (menu_idx == 2) ? "> TUTORIAL" : "  TUTORIAL");
+        print_at(6, 12, (menu_idx == 3) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
                                         : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
-        print_at(6, 13, (menu_idx == 3) ? "> HOW TO PLAY" : "  HOW TO PLAY");
+        print_at(6, 14, (menu_idx == 4) ? "> HOW TO PLAY" : "  HOW TO PLAY");
     }
 
     print_at(4, 18, "LINKBOY MULTI-PLAY READY");
@@ -1487,11 +1495,15 @@ void draw_pause_menu(void) {
     REG_DISPCNT = MODE_0 | BG0_ENABLE | OBJ_ENABLE | OBJ_1D_MAP;
 
     print_at(5, 2, "===== SYSTEM MENU =====");
-    sprintf(buf, "%s  TURN %u  (%UX%U)", civ_names[player_civ], turn, cur_map_w, cur_map_h);
+    if (tutorial_mode) {
+        sprintf(buf, "TUTORIAL STEP %u/7", tut_step);
+    } else {
+        sprintf(buf, "%s  TURN %u  (%UX%U)", civ_names[player_civ], turn, cur_map_w, cur_map_h);
+    }
     print_at(4, 4, buf);
 
     print_at(6, 7,  (menu_idx == 0) ? "> RESUME GAME" : "  RESUME GAME");
-    if (!link_mode) {
+    if (!link_mode && !tutorial_mode) {
         print_at(6, 9,  (menu_idx == 1) ? "> SAVE GAME TO SRAM" : "  SAVE GAME TO SRAM");
         print_at(6, 11, (menu_idx == 2) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
                                         : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
@@ -1499,7 +1511,7 @@ void draw_pause_menu(void) {
     } else {
         print_at(6, 9,  (menu_idx == 1) ? (music_on ? "> MUSIC: ON " : "> MUSIC: OFF")
                                         : (music_on ? "  MUSIC: ON " : "  MUSIC: OFF"));
-        print_at(6, 11, (menu_idx == 2) ? "> FORFEIT / QUIT MATCH" : "  FORFEIT / QUIT MATCH");
+        print_at(6, 11, (menu_idx == 2) ? "> EXIT TO TITLE" : "  EXIT TO TITLE");
     }
 
     print_at(4, 17, "A:SELECT       B:BACK TO MAP");
@@ -1531,12 +1543,34 @@ void draw_hud(void) {
     char line0[48];
     char line1[48];
 
-    sprintf(line0, "T%u P%u S%u %s:%u (%u,%u)", turn, prod[my_player_id], science[my_player_id],
-            link_mode ? "P2" : "AI", enemy_cities, cur_x, cur_y);
+    if (tutorial_mode) {
+        sprintf(line0, "TUTORIAL %u/7  P:%u S:%u (%u,%u)", tut_step, prod[1], science[1], cur_x, cur_y);
+    } else {
+        sprintf(line0, "T%u P%u S%u %s:%u (%u,%u)", turn, prod[my_player_id], science[my_player_id],
+                link_mode ? "P2" : "AI", enemy_cities, cur_x, cur_y);
+    }
     line0[30] = '\0';
     print_banner_at(0, 0, line0, 48);
 
-    if (game_over == 1) {
+    if (tutorial_mode) {
+        if (tut_step == 1) {
+            print_banner_at(0, 1, "1.PRESS B ON SETTLER=FOUND CTY", 49);
+        } else if (tut_step == 2) {
+            print_banner_at(0, 1, "2.MOVE TO RUINS & PRESS R:INFO", 49);
+        } else if (tut_step == 3) {
+            print_banner_at(0, 1, "3.A:SELECT SCOUT -> A:ON RUINS", 49);
+        } else if (tut_step == 4) {
+            print_banner_at(0, 1, "4.SELECT:TECH -> A:ARCHERY", 49);
+        } else if (tut_step == 5) {
+            print_banner_at(0, 1, "5.B ON CITY -> BUILD ARCHER", 49);
+        } else if (tut_step == 6) {
+            print_banner_at(0, 1, "6.PRESS START TO END TURN", 49);
+        } else if (tut_step == 7) {
+            print_banner_at(0, 1, "7.SELECT UNIT (A) & BEAT FOE!", 49);
+        } else {
+            print_banner_at(0, 1, "TUTORIAL DONE! START=MAIN MENU", 49);
+        }
+    } else if (game_over == 1) {
         print_banner_at(0, 1, "DOMINATION WIN! START=MENU", 49);
     } else if (game_over == 3) {
         print_banner_at(0, 1, "SCIENCE VICTORY! START=MENU", 49);
@@ -1920,6 +1954,7 @@ void check_ruins(uint8_t owner, uint8_t x, uint8_t y) {
         if (owner == my_player_id) {
             event_msg = 1;
             play_sfx(4);
+            if (tutorial_mode && tut_step == 3) tut_step = 4;
         }
     }
 }
@@ -1942,8 +1977,15 @@ void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty
 
     if ((u->type == UNIT_ARCHER || u->type == UNIT_CATAPULT) &&
         max_dist >= 1 && max_dist <= 2 && target_u != -1 && units[target_u].owner == enemy_id) {
-        if (units[target_u].hp <= atk) units[target_u].active = 0;
-        else units[target_u].hp -= atk;
+        if (units[target_u].hp <= atk) {
+            units[target_u].active = 0;
+            if (tutorial_mode && tut_step == 7) {
+                tut_step = 8;
+                game_over = 1;
+            }
+        } else {
+            units[target_u].hp -= atk;
+        }
         u->moves = 0;
         play_sfx(3);
     } else if (max_dist == 1) {
@@ -1961,6 +2003,10 @@ void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty
                     u->x = tx;
                     u->y = ty;
                     check_ruins(actor_id, tx, ty);
+                    if (tutorial_mode && tut_step == 7) {
+                        tut_step = 8;
+                        game_over = 1;
+                    }
                 } else {
                     units[target_u].hp -= dmg;
                     if (u->hp > 1) u->hp -= 1;
@@ -2002,6 +2048,7 @@ void execute_found_city(uint8_t actor_id, uint8_t u_idx) {
         if (actor_id == my_player_id) {
             event_msg = 2;
             play_sfx(4);
+            if (tutorial_mode && tut_step == 1) tut_step = 2;
         }
     }
 }
@@ -2038,6 +2085,7 @@ void execute_city_build(uint8_t actor_id, uint8_t cx, uint8_t cy, uint8_t build_
         prod[actor_id] -= 6; spawn_unit(actor_id, UNIT_WARRIOR, cx, cy);
     } else if (build_code == 2 && actor_tech >= 1 && prod[actor_id] >= 8) {
         prod[actor_id] -= 8; spawn_unit(actor_id, UNIT_ARCHER, cx, cy);
+        if (tutorial_mode && tut_step == 5) tut_step = 6;
     } else if (build_code == 3 && actor_tech >= 1 && prod[actor_id] >= 9) {
         prod[actor_id] -= 9; spawn_unit(actor_id, UNIT_HORSEMAN, cx, cy);
     } else if (build_code == 4 && prod[actor_id] >= settler_cost) {
@@ -2058,6 +2106,10 @@ void execute_research_tech(uint8_t actor_id, uint8_t tech_idx) {
 
     science[actor_id] -= tech_costs[tech_idx];
     tech_unlocked[actor_id]++;
+
+    if (tutorial_mode && actor_id == 1 && tech_idx == 0 && tut_step == 4) {
+        tut_step = 5;
+    }
 
     if (tech_unlocked[actor_id] == 4) {
         for (i = 0; i < MAX_UNITS; i++) {
@@ -2106,9 +2158,77 @@ void collect_player_income(uint8_t owner) {
     }
 }
 
+void start_tutorial_game(void) {
+    uint8_t x, y, i;
+
+    link_mode = 0;
+    tutorial_mode = 1;
+    tut_step = 1;
+    my_player_id = 1;
+    active_turn_id = 1;
+    player_civ = CIV_ROME;
+    ai_civ = CIV_VIKINGS;
+    hard_mode = 0;
+
+    cur_map_w = 15;
+    cur_map_h = 10;
+
+    for (y = 0; y < MAX_MAP_H; y++) {
+        for (x = 0; x < MAX_MAP_W; x++) {
+            fog[y][x] = FOG_UNEXPLORED;
+            if (x == 0 || y == 0 || x >= cur_map_w - 1 || y >= cur_map_h - 1) {
+                world[y][x] = 4;
+            } else {
+                world[y][x] = 1;
+            }
+        }
+    }
+
+    // Hand-crafted tutorial features: Forest, Mountain, and Ancient Ruins
+    world[2][4] = 2; // Forest (+2 Prod)
+    world[4][4] = 3; // Mountain (+3 Sci)
+    world[3][5] = 7; // Ancient Ruins (+10 Sci, +5 Prod)
+
+    for (i = 0; i < MAX_UNITS; i++) units[i].active = 0;
+    for (i = 0; i < MAX_CITIES; i++) cities[i].active = 0;
+
+    selected_unit = -1;
+    menu_idx = 0;
+    turn = 1;
+    tech_scroll = 0;
+    city_tab = 0;
+    city_scroll = 0;
+    inspect_open = 0;
+    game_over = 0;
+    event_msg = 0;
+    ui_mode = 0;
+
+    prod[1] = 6;
+    science[1] = 5;
+    tech_unlocked[1] = 0;
+
+    cur_x = 3;
+    cur_y = 3;
+
+    // Player starter units
+    spawn_unit(1, UNIT_SETTLER, 3, 3);
+    spawn_unit(1, UNIT_SCOUT, 4, 3);
+    spawn_unit(1, UNIT_WARRIOR, 3, 4);
+
+    // Weak tutorial enemy raider for final combat lesson
+    spawn_unit(2, UNIT_WARRIOR, 6, 3);
+    units[3].max_hp = 2;
+    units[3].hp = 2;
+
+    play_sfx(4);
+    enter_map_mode();
+}
+
 void start_new_game(uint8_t is_multiplayer) {
     uint8_t i;
 
+    tutorial_mode = 0;
+    tut_step = 0;
     link_mode = is_multiplayer;
     cur_map_w = map_dims[map_size_idx];
     cur_map_h = map_dims[map_size_idx];
@@ -2205,6 +2325,20 @@ void start_new_game(uint8_t is_multiplayer) {
 
 void end_turn_singleplayer(void) {
     uint8_t i, c, step;
+
+    if (tutorial_mode) {
+        turn++;
+        event_msg = 0;
+        play_sfx(2);
+        collect_player_income(1);
+        if (tut_step == 6) tut_step = 7;
+        selected_unit = -1;
+        refresh_visibility_and_map();
+        draw_hud();
+        update_sprites();
+        return;
+    }
+
     uint8_t ai_can_sail = (ai_civ == CIV_VIKINGS || turn >= 8);
 
     turn++;
@@ -2486,7 +2620,7 @@ int main(void) {
 
         if (pressed) {
             if (ui_mode == 3) {
-                uint8_t max_opt = has_save_file ? 4 : 3;
+                uint8_t max_opt = has_save_file ? 5 : 4;
                 if ((pressed & KEY_UP) && menu_idx > 0) {
                     menu_idx--;
                     play_sfx(1);
@@ -2504,17 +2638,21 @@ int main(void) {
                         }
                     } else if (opt == 1) {
                         link_mode = 0;
+                        tutorial_mode = 0;
                         ui_mode = 5;
                         menu_idx = player_civ;
                         play_sfx(2);
                         draw_civ_select_screen();
                     } else if (opt == 2) {
                         link_mode = 1;
+                        tutorial_mode = 0;
                         ui_mode = 5;
                         menu_idx = player_civ;
                         play_sfx(2);
                         draw_civ_select_screen();
                     } else if (opt == 3) {
+                        start_tutorial_game();
+                    } else if (opt == 4) {
                         music_on = !music_on;
                         if (music_on) {
                             init_audio();
@@ -2636,7 +2774,7 @@ int main(void) {
                 }
             }
             else if (ui_mode == 7) {
-                uint8_t max_p = link_mode ? 2 : 3;
+                uint8_t max_p = (link_mode || tutorial_mode) ? 2 : 3;
                 if ((pressed & KEY_UP) && menu_idx > 0) {
                     menu_idx--;
                     play_sfx(1);
@@ -2650,13 +2788,14 @@ int main(void) {
                         ui_mode = 0;
                         play_sfx(1);
                         enter_map_mode();
-                    } else if (!link_mode && menu_idx == 1) {
+                    } else if (!link_mode && !tutorial_mode && menu_idx == 1) {
                         save_game_to_sram();
                         event_msg = 7;
                         ui_mode = 0;
                         play_sfx(4);
                         enter_map_mode();
-                    } else if ((!link_mode && menu_idx == 2) || (link_mode && menu_idx == 1)) {
+                    } else if ((!link_mode && !tutorial_mode && menu_idx == 2) ||
+                               ((link_mode || tutorial_mode) && menu_idx == 1)) {
                         music_on = !music_on;
                         if (music_on) {
                             init_audio();
@@ -2665,8 +2804,9 @@ int main(void) {
                         }
                         draw_pause_menu();
                     } else {
-                        if (!link_mode) save_game_to_sram();
+                        if (!link_mode && !tutorial_mode) save_game_to_sram();
                         link_mode = 0;
+                        tutorial_mode = 0;
                         ui_mode = 3;
                         menu_idx = 0;
                         play_sfx(4);
@@ -2690,6 +2830,7 @@ int main(void) {
             else if (game_over) {
                 if (pressed & (KEY_START | KEY_A)) {
                     link_mode = 0;
+                    tutorial_mode = 0;
                     check_save_exists();
                     ui_mode = 3;
                     menu_idx = 0;
@@ -2702,7 +2843,12 @@ int main(void) {
 
                 if (pressed & KEY_R) {
                     inspect_open = !inspect_open;
-                    play_sfx(1);
+                    if (tutorial_mode && tut_step == 2 && inspect_open && world[cur_y][cur_x] == 7) {
+                        tut_step = 3;
+                        play_sfx(4);
+                    } else {
+                        play_sfx(1);
+                    }
                     draw_hud();
                 } else if (pressed & KEY_L) {
                     inspect_open = 0;
