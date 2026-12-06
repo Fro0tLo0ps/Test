@@ -87,8 +87,8 @@ const char *map_size_names[3] = {
 
 const uint8_t map_dims[3] = { 16, 24, 32 };
 
-// 8x8 1bpp font bitmaps
-const uint8_t font_1bpp[48][8] = {
+// 8x8 1bpp font bitmaps (Index 48 = solid HUD banner backdrop)
+const uint8_t font_1bpp[49][8] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // 0: space
     {0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00}, // 1: A
     {0x7C,0x66,0x66,0x7C,0x66,0x66,0x7C,0x00}, // 2: B
@@ -136,98 +136,101 @@ const uint8_t font_1bpp[48][8] = {
     {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00}, // 44: -
     {0x06,0x06,0x0C,0x18,0x30,0x60,0x60,0x00}, // 45: /
     {0x18,0x18,0x18,0x18,0x18,0x00,0x18,0x00}, // 46: !
-    {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00}  // 47: .
+    {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00}, // 47: .
+    {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF}  // 48: solid block
 };
 
-// High-Contrast 16x16 ASCII Pixel Art
-// Entry 0 = Textured Fog-of-War Clouds (uses Palette 15 on map)
+// Multi-tone 16x16 4bpp Pixel Art (uses palette indices 0..7)
+// Entry 0 = Swirled Fog-of-War Clouds (Palette 15)
 const char *terrain_art[8][16] = {
-    {
-        "..1111..........",".1222211...111..","122222221.12221.",".1222221.1222221",
-        "..11111..122221.","..3..3....1111..","................",".......11111....",
-        "......1222221...","..11.122222221..",".122122222221...","122222221111....",
-        ".1222221....3..3","..11111.........","................","...3........3..."
+    { // 0: Fog Clouds
+        "..11111.........",".12222211..1111.","1223322221122221",".122222211223321",
+        "..111111..122221","..4..4.....1111.","................","......111111....",
+        ".....12233221...",".11.1222222221..","1221222222221...","122222221111....",
+        ".1222221...4...4","..11111.........","................","..4.........4..."
     },
-    {
-        "1...............","................","....2...........","...121..........",
-        "................","................","............2...","...........121..",
-        "................","................","..2.............",".121............",
-        "................","................","..........2.....",".........121...."
+    { // 1: Plains (lush grass blades, clovers & wildflowers)
+        "................","..1........4....",".121......454...","..1........4....",
+        ".......1........","......121....1..","............121.","...6............",
+        "..656......1....","...6......121...","................",".....1........4.",
+        "....121......474","............1.4.","...........121..","................"
     },
-    {
-        "....3......3....","...323....323...","..32123..32123..",".32111233211123.",
-        "3211111221111123",".333333..333333.","...33......33...","...33..33..33...",
-        "......3223......",".....321123.....","....32111123....","...3211111123...",
-        "..321111111123..","...3333333333...","......3333......","......3333......"
+    { // 2: Forest (layered pine trees with trunks & canopy highlights)
+        "....4......4....","...424....424...","..42124..42124..",".42111244211124.",
+        "4213111221311124",".433334..433334.","...55......55...","...55..44..55...",
+        "......4224......",".....421124.....","....42131124....","...4213311124...",
+        "..421111111124..",".43333333333334.","......5555......",".....455554....."
     },
-    {
-        ".......33.......","......3223......",".....322223.....","....32211223....",
-        "...3211331123...","..311133331113..",".31113333331113.","3111333333331113",
-        "...33......33...","..3223....3223..",".321123..321123.","3113311331133113",
-        "1133331113333111","1333333133333311","3333333333333333","3333333333333333"
+    { // 3: Mountain (snow-capped twin peaks, rocky crags & foothills)
+        ".......44.......","......4224......",".....422224.....","....42211224....",
+        "...4211551124...","..411156651114..",".41115633651114.","4111563333651114",
+        "...44......44...","..4224....4224..",".421124..421124.","4115511441155114",
+        "1156651115665111","1563365156336511","4333333333333334","4333333333333334"
     },
-    {
-        "................","..222......222..",".21112....21112.","................",
-        "................","......2222......",".....211112.....","................",
-        "................",".2222......2222.","211112....21112.","................",
-        "................",".....222222.....","....21111112....","................"
+    { // 4: Water (deep ocean currents & shimmering wave crests)
+        "................",".3333......3333.","321123....321123",".3333......3333.",
+        "................",".....33333......","....3211123.....",".....33333......",
+        "................","33333......33333","211123....321112","33333......33333",
+        "................","....3333333.....","...321111123....","....3333333....."
     },
-    {
-        "......3223......","......3223......","..33..3113..33..",".3223.3113.3223.",
-        ".31133333333113.",".31111122111113.",".31331122113313.",".31331111113313.",
-        "3311111111111133","3111113333111113","3133113223113313","3133113223113313",
-        "3111113223111113","3111113333111113","3333333333333333","................"
+    { // 5: Player 1 City (fortified blue-bannered stone keep & towers)
+        ".....444444.....",".....422224.....","..44.415514.44..",".42244155144224.",
+        ".41144444444114.",".41666622666614.",".41677622677614.",".41666666666614.",
+        "4416666666666144","4116664444666114","4166664334666614","4166664334666614",
+        "4116664334666114","4116664444666114","4444444444444444","................"
     },
-    {
-        ".33..........33.","323....33....323","313...3223...313","3133..3113..3313",
-        "3111333113331113","3111111111111113",".31331122113313.",".31331122113313.",
-        ".31111111111113.","3311113333111133","3111113223111113","3133113223113313",
-        "3111113223111113","3111113333111113","3333333333333333","................"
+    { // 6: Player 2 / AI Citadel (spiked crimson fortress & obsidian walls)
+        ".44..........44.","424....44....424","414...4224...414","4144..4114..4414",
+        "4111444114441114","4111111111111114",".41551122115514.",".41551122115514.",
+        ".41111111111114.","4411114444111144","4111114334111114","4155114334115514",
+        "4111114334111114","4111114444111114","4444444444444444","................"
     },
-    {
-        "................","..333333333333..",".32222222222223.","3211111111111123",
-        "3333333333333333","..3213....3123..","..3213....3123..","..3213.33.3123..",
-        "..321332233123..","..321331133123..","..3213....3123..",".333333..333333.",
-        "3222222332222223","3333333333333333","................","................"
+    { // 7: Ancient Ruins (weathered marble temple, broken arch & vines)
+        "................","..444444444444..",".42222222222224.","4211111111111124",
+        "4444444444444444","..4214....4124..","..4214....4124..","..4214.44.4124..",
+        "..421442244124..","..421441144124..","..4214....4124..",".444444..444444.",
+        "4222222442222224","4444444444444444","................","................"
     }
 };
 
-// High-Contrast 16x16 Sprite Art
+// Detailed 16x16 4bpp Sprites
+// Palette indices: 1=primary armor/tunic, 2=gold/trim, 3=black outline,
+//                  4=skin/wood, 5=steel/highlight, 6=shadow/leather
 const char *sprite_art[6][16] = {
-    {
-        "333333....333333","322223....322223","323333....333323","323..........323",
+    { // 0: Tactical Corner Reticle Cursor
+        "333333....333333","325523....325523","323333....333323","353..........353",
         "323..........323","333..........333","................","................",
         "................","................","333..........333","323..........323",
-        "323..........323","323333....333323","322223....322223","333333....333333"
+        "353..........353","323333....333323","325523....325523","333333....333333"
     },
-    {
-        "......3333......",".....322223.....","....32222223....","....32211223....",
-        "....32111123....","...3333333333...","..311111111113..","..312211112213..",
-        "..311111111113..","..333333333333..","...3223..3223...","...3223..3223...",
+    { // 1: Settler (expedition wagon & pioneer)
+        "......3333......",".....355553.....","....35222253....","....35244253....",
+        "....35444453....","...3333333333...","..311111111113..","..312211112213..",
+        "..311111111113..","..333333333333..","...3623..3623...","...3263..3263...",
         "....33....33....","................","................","................"
     },
-    {
-        "......3333......",".....322223.....",".....313313.....","......3113......",
-        "..33.311113.33..",".32233122133223.",".32133111133123.",".32133111133123.",
-        "..33..3113..33..",".....313313.....",".....313313.....","....32233223....",
+    { // 2: Warrior (crested helm, shield & broadsword)
+        "......3333......",".....325523.....",".....313313.....","......3443......",
+        "..35.311113.33..",".32533122133663.",".35133111133623.",".35133111133663.",
+        "..33..3113..33..",".....313313.....",".....313313.....","....36633663....",
         "....333..333....","................","................","................"
     },
-    {
-        ".....3333.......","....322223..33..","....313313.323..",".....3113.323...",
-        "....31111323....","...312211323....","...311111323....","....31111323....",
-        ".....3113.323...","....313313.323..","....313313..33..","...32233223.....",
+    { // 3: Archer (hooded ranger & recurve longbow)
+        ".....3333.......","....311113..33..","....3143343.343.",".....34443.343..",
+        "....31111343....","...312211353....","...311111353....","....31111343....",
+        ".....3113.343...","....313313.343..","....313313..33..","...36633663.....",
         "...333..333.....","................","................","................"
     },
-    {
-        "..........3333..",".........322223.","........32211223",".......33333333.",
-        "......3113......",".....3113..33...","....3113..3113..","..3333333331133.",
-        ".311111111111113",".312211111122113",".333333333333333","..3223....3223..",
-        "..3213....3213..","...33......33...","................","................"
+    { // 4: Catapult (heavy timber siege engine & boulder)
+        "..........3333..",".........355553.","........35566553",".......33333333.",
+        "......3443......",".....3443..33...","....3443..3443..","..3333333334433.",
+        ".344444444444443",".312211111122113",".333333333333333","..3623....3623..",
+        "..3263....3263..","...33......33...","................","................"
     },
-    {
-        "..33........33..",".323..3333..323.",".313.311113.313.","..333132231333..",
-        "....31111113....",".33331211213333.","3222311111132223","3212311111132123",
-        ".333..3113..333.",".....313313.....","....31133113....","...3223..3223...",
+    { // 5: Enemy Raider / Barbarian Elite (horned helm & battleaxe)
+        "..35........35..",".323..3333..323.",".353.311113.353.","..333142241333..",
+        "....34444443....",".35531211213553.","3525311111135253","3555311111135553",
+        ".333..3113..333.",".....313313.....","....31133113....","...3663..3663...",
         "...333....333...","................","................","................"
     }
 };
@@ -342,6 +345,10 @@ uint8_t game_over = 0;
 uint8_t anim_timer = 0;
 uint8_t event_msg = 0;
 
+// Fast Cursor DAS (Delayed Auto-Shift) state
+uint16_t dpad_hold_dir = 0;
+uint8_t dpad_hold_timer = 0;
+
 // Multiplayer Link State
 uint8_t link_mode = 0;      // 0 = Single-Player vs AI, 1 = 2P Link Cable
 uint8_t my_player_id = 1;   // 1 = Host (Blue), 2 = Client (Red)
@@ -410,7 +417,6 @@ void init_link_hardware(void) {
     last_rx_word = 0;
 }
 
-// Exchanges one 16-bit word per VBlank frame with Linkboy peer
 uint16_t link_exchange_frame(void) {
     uint16_t out_word = 0;
     if (tx_tail != tx_head) {
@@ -420,12 +426,9 @@ uint16_t link_exchange_frame(void) {
     REG_SIOMLT_SEND = out_word;
 
     uint16_t sio = REG_SIOCNT_MP;
-    // Bit 2 == 0 means this GBA is Master (Player 1 Host)
     if ((sio & 0x0004) == 0) {
-        // Wait briefly if previous transfer is still busy
         uint16_t guard = 0;
         while ((REG_SIOCNT_MP & 0x0080) && guard < 2000) guard++;
-        // Trigger Multi-Play transfer (Start bit 7)
         REG_SIOCNT_MP = 0x2083;
         guard = 0;
         while ((REG_SIOCNT_MP & 0x0080) && guard < 4000) guard++;
@@ -433,7 +436,6 @@ uint16_t link_exchange_frame(void) {
         if (rx == 0xFFFF) return 0;
         return rx;
     } else {
-        // Slave (Player 2 Client): Linkboy shifts data when Master initiates
         uint16_t rx = REG_SIOMULTI0;
         if (rx == 0xFFFF) return 0;
         return rx;
@@ -769,9 +771,7 @@ void update_music(void) {
 }
 
 uint8_t ascii_to_px(char c) {
-    if (c == '1') return 1;
-    if (c == '2') return 2;
-    if (c == '3') return 3;
+    if (c >= '1' && c <= '9') return (uint8_t)(c - '0');
     return 0;
 }
 
@@ -797,85 +797,114 @@ void init_graphics(void) {
     uint32_t *bg_vram = (uint32_t *)CHAR_BASE_BLOCK(0);
     uint32_t *obj_vram = (uint32_t *)OBJ_BASE_ADR;
 
-    // Palette 0: HUD Font & World Border Void
-    BG_PALETTE[0]  = RGB5(2, 3, 7);
-    BG_PALETTE[1]  = RGB5(12, 16, 24);
-    BG_PALETTE[2]  = RGB5(31, 27, 8);
-    BG_PALETTE[3]  = RGB5(31, 31, 31);
+    // Palette 0: Crisp HUD Font, Gold Accents & Dark Slate Backdrop
+    BG_PALETTE[0] = RGB5(2, 3, 7);
+    BG_PALETTE[1] = RGB5(12, 16, 24);
+    BG_PALETTE[2] = RGB5(31, 27, 8);
+    BG_PALETTE[3] = RGB5(31, 31, 31);
+    BG_PALETTE[4] = RGB5(4, 6, 13);   // HUD banner fill
 
-    // Palette 1: Plains
-    BG_PALETTE[16 + 0] = RGB5(16, 25, 10);
-    BG_PALETTE[16 + 1] = RGB5(12, 20, 7);
-    BG_PALETTE[16 + 2] = RGB5(24, 30, 14);
-    BG_PALETTE[16 + 3] = RGB5(7, 13, 4);
+    // Palette 1: Lush Plains (meadow greens, clover highlights & wildflowers)
+    BG_PALETTE[16 + 0] = RGB5(15, 25, 9);
+    BG_PALETTE[16 + 1] = RGB5(10, 20, 6);
+    BG_PALETTE[16 + 2] = RGB5(21, 29, 12);
+    BG_PALETTE[16 + 3] = RGB5(6, 12, 4);
+    BG_PALETTE[16 + 4] = RGB5(28, 30, 14);
+    BG_PALETTE[16 + 5] = RGB5(31, 26, 5);
+    BG_PALETTE[16 + 6] = RGB5(30, 12, 14);
+    BG_PALETTE[16 + 7] = RGB5(14, 22, 31);
 
-    // Palette 2: Forest
-    BG_PALETTE[32 + 0] = RGB5(13, 22, 9);
-    BG_PALETTE[32 + 1] = RGB5(3, 15, 6);
-    BG_PALETTE[32 + 2] = RGB5(9, 25, 11);
-    BG_PALETTE[32 + 3] = RGB5(2, 6, 3);
+    // Palette 2: Deep Forest (pine needles, emerald highlights & oak trunks)
+    BG_PALETTE[32 + 0] = RGB5(13, 22, 8);
+    BG_PALETTE[32 + 1] = RGB5(4, 15, 6);
+    BG_PALETTE[32 + 2] = RGB5(7, 21, 9);
+    BG_PALETTE[32 + 3] = RGB5(13, 27, 13);
+    BG_PALETTE[32 + 4] = RGB5(2, 7, 3);
+    BG_PALETTE[32 + 5] = RGB5(14, 9, 4);
 
-    // Palette 3: Mountain
-    BG_PALETTE[48 + 0] = RGB5(14, 21, 10);
+    // Palette 3: Alpine Mountains (granite slopes, crag shadows & snow peaks)
+    BG_PALETTE[48 + 0] = RGB5(14, 22, 9);
     BG_PALETTE[48 + 1] = RGB5(15, 16, 19);
-    BG_PALETTE[48 + 2] = RGB5(31, 31, 31);
-    BG_PALETTE[48 + 3] = RGB5(5, 6, 8);
+    BG_PALETTE[48 + 2] = RGB5(26, 28, 30);
+    BG_PALETTE[48 + 3] = RGB5(31, 31, 31);
+    BG_PALETTE[48 + 4] = RGB5(4, 5, 7);
+    BG_PALETTE[48 + 5] = RGB5(10, 11, 14);
+    BG_PALETTE[48 + 6] = RGB5(21, 23, 26);
 
-    // Palette 4: Water
-    BG_PALETTE[64 + 0] = RGB5(2, 10, 24);
-    BG_PALETTE[64 + 1] = RGB5(6, 18, 30);
-    BG_PALETTE[64 + 2] = RGB5(18, 29, 31);
+    // Palette 4: Ocean Water (deep azure, turquoise currents & whitecaps)
+    BG_PALETTE[64 + 0] = RGB5(2, 9, 23);
+    BG_PALETTE[64 + 1] = RGB5(5, 17, 29);
+    BG_PALETTE[64 + 2] = RGB5(13, 25, 31);
     BG_PALETTE[64 + 3] = RGB5(1, 5, 14);
 
-    // Palette 5: Player 1 City (Blue)
-    BG_PALETTE[80 + 0] = RGB5(16, 25, 10);
-    BG_PALETTE[80 + 1] = RGB5(5, 13, 31);
-    BG_PALETTE[80 + 2] = RGB5(31, 26, 4);
-    BG_PALETTE[80 + 3] = RGB5(1, 2, 6);
+    // Palette 5: Player 1 City (Royal Blue banners, gold trim & limestone walls)
+    BG_PALETTE[80 + 0] = RGB5(15, 25, 9);
+    BG_PALETTE[80 + 1] = RGB5(4, 12, 30);
+    BG_PALETTE[80 + 2] = RGB5(31, 26, 5);
+    BG_PALETTE[80 + 3] = RGB5(3, 2, 2);
+    BG_PALETTE[80 + 4] = RGB5(1, 2, 6);
+    BG_PALETTE[80 + 5] = RGB5(11, 21, 31);
+    BG_PALETTE[80 + 6] = RGB5(23, 23, 25);
+    BG_PALETTE[80 + 7] = RGB5(15, 16, 19);
 
-    // Palette 6: Player 2 / AI Citadel (Red)
-    BG_PALETTE[96 + 0] = RGB5(16, 25, 10);
-    BG_PALETTE[96 + 1] = RGB5(27, 4, 4);
-    BG_PALETTE[96 + 2] = RGB5(31, 17, 5);
-    BG_PALETTE[96 + 3] = RGB5(2, 1, 2);
+    // Palette 6: Player 2 / AI Citadel (Crimson banners, ember glow & dark stone)
+    BG_PALETTE[96 + 0] = RGB5(15, 25, 9);
+    BG_PALETTE[96 + 1] = RGB5(25, 4, 4);
+    BG_PALETTE[96 + 2] = RGB5(31, 19, 5);
+    BG_PALETTE[96 + 3] = RGB5(4, 1, 1);
+    BG_PALETTE[96 + 4] = RGB5(2, 1, 2);
+    BG_PALETTE[96 + 5] = RGB5(31, 11, 7);
 
-    // Palette 7: Ruins
-    BG_PALETTE[112 + 0] = RGB5(16, 25, 10);
-    BG_PALETTE[112 + 1] = RGB5(25, 19, 7);
-    BG_PALETTE[112 + 2] = RGB5(31, 29, 18);
-    BG_PALETTE[112 + 3] = RGB5(7, 5, 2);
+    // Palette 7: Ancient Ruins (sunlit sandstone, marble highlights & shadow)
+    BG_PALETTE[112 + 0] = RGB5(15, 25, 9);
+    BG_PALETTE[112 + 1] = RGB5(23, 18, 8);
+    BG_PALETTE[112 + 2] = RGB5(30, 27, 17);
+    BG_PALETTE[112 + 3] = RGB5(6, 5, 2);
+    BG_PALETTE[112 + 4] = RGB5(9, 7, 3);
 
     // Dimmed Fog-of-War Explored Terrain Palettes (Palettes 8..14)
     uint8_t p, c;
     for (p = 1; p <= 7; p++) {
-        for (c = 0; c < 4; c++) {
+        for (c = 0; c < 8; c++) {
             uint16_t orig = BG_PALETTE[p * 16 + c];
-            uint16_t r = ((orig & 0x1F) * 3) >> 2;
-            uint16_t g5 = (((orig >> 5) & 0x1F) * 3) >> 2;
-            uint16_t b = (((orig >> 10) & 0x1F) * 3) >> 2;
+            uint16_t r = ((orig & 0x1F) * 5) >> 3;
+            uint16_t g5 = (((orig >> 5) & 0x1F) * 5) >> 3;
+            uint16_t b = (((orig >> 10) & 0x1F) * 5) >> 3;
             BG_PALETTE[(p + 7) * 16 + c] = RGB5(r, g5, b);
         }
     }
 
     // Palette 15: Unexplored Fog-of-War Cloud Shroud
-    BG_PALETTE[15 * 16 + 0] = RGB5(3, 5, 11);
-    BG_PALETTE[15 * 16 + 1] = RGB5(6, 9, 17);
-    BG_PALETTE[15 * 16 + 2] = RGB5(10, 14, 23);
-    BG_PALETTE[15 * 16 + 3] = RGB5(1, 2, 5);
+    BG_PALETTE[15 * 16 + 0] = RGB5(3, 4, 10);
+    BG_PALETTE[15 * 16 + 1] = RGB5(5, 8, 15);
+    BG_PALETTE[15 * 16 + 2] = RGB5(9, 13, 21);
+    BG_PALETTE[15 * 16 + 3] = RGB5(13, 18, 27);
+    BG_PALETTE[15 * 16 + 4] = RGB5(1, 2, 5);
 
+    // Sprite Palette 0: Gold / White Tactical Cursor
     SPRITE_PALETTE[1] = RGB5(28, 18, 0);
-    SPRITE_PALETTE[2] = RGB5(31, 30, 6);
+    SPRITE_PALETTE[2] = RGB5(31, 28, 4);
     SPRITE_PALETTE[3] = RGB5(0, 0, 0);
+    SPRITE_PALETTE[5] = RGB5(31, 31, 26);
 
-    SPRITE_PALETTE[16 + 1] = RGB5(6, 16, 31);
-    SPRITE_PALETTE[16 + 2] = RGB5(31, 31, 31);
+    // Sprite Palette 1: Player 1 (Royal Blue + Gold + Steel + Leather)
+    SPRITE_PALETTE[16 + 1] = RGB5(5, 14, 31);
+    SPRITE_PALETTE[16 + 2] = RGB5(31, 27, 6);
     SPRITE_PALETTE[16 + 3] = RGB5(0, 0, 0);
+    SPRITE_PALETTE[16 + 4] = RGB5(28, 21, 14);
+    SPRITE_PALETTE[16 + 5] = RGB5(27, 29, 31);
+    SPRITE_PALETTE[16 + 6] = RGB5(14, 9, 4);
 
-    SPRITE_PALETTE[32 + 1] = RGB5(30, 5, 5);
-    SPRITE_PALETTE[32 + 2] = RGB5(31, 24, 6);
+    // Sprite Palette 2: Player 2 / AI (Crimson Red + Amber + Steel + Dark Iron)
+    SPRITE_PALETTE[32 + 1] = RGB5(29, 4, 4);
+    SPRITE_PALETTE[32 + 2] = RGB5(31, 22, 5);
     SPRITE_PALETTE[32 + 3] = RGB5(0, 0, 0);
+    SPRITE_PALETTE[32 + 4] = RGB5(26, 19, 13);
+    SPRITE_PALETTE[32 + 5] = RGB5(24, 25, 27);
+    SPRITE_PALETTE[32 + 6] = RGB5(11, 6, 3);
 
-    for (g = 0; g < 48; g++) {
+    // Upload 1bpp font glyphs
+    for (g = 0; g < 49; g++) {
         for (row = 0; row < 8; row++) {
             uint8_t bits = font_1bpp[g][row];
             uint32_t packed = 0;
@@ -897,6 +926,32 @@ void init_graphics(void) {
 
     for (t = 0; t < 128; t++) {
         OAM[t].attr0 = OBJ_DISABLE;
+    }
+}
+
+void animate_visuals(void) {
+    // Gently shimmer water wave highlights and pulse the tactical cursor
+    uint8_t phase = (anim_timer >> 3) & 3;
+    if (phase == 0) {
+        BG_PALETTE[64 + 1] = RGB5(5, 17, 29);
+        BG_PALETTE[64 + 2] = RGB5(13, 25, 31);
+        SPRITE_PALETTE[2]  = RGB5(31, 28, 4);
+        SPRITE_PALETTE[5]  = RGB5(31, 31, 28);
+    } else if (phase == 1) {
+        BG_PALETTE[64 + 1] = RGB5(7, 19, 30);
+        BG_PALETTE[64 + 2] = RGB5(18, 28, 31);
+        SPRITE_PALETTE[2]  = RGB5(31, 30, 12);
+        SPRITE_PALETTE[5]  = RGB5(31, 31, 31);
+    } else if (phase == 2) {
+        BG_PALETTE[64 + 1] = RGB5(9, 21, 31);
+        BG_PALETTE[64 + 2] = RGB5(23, 30, 31);
+        SPRITE_PALETTE[2]  = RGB5(31, 26, 3);
+        SPRITE_PALETTE[5]  = RGB5(31, 29, 18);
+    } else {
+        BG_PALETTE[64 + 1] = RGB5(6, 18, 30);
+        BG_PALETTE[64 + 2] = RGB5(16, 27, 31);
+        SPRITE_PALETTE[2]  = RGB5(29, 23, 2);
+        SPRITE_PALETTE[5]  = RGB5(31, 28, 12);
     }
 }
 
@@ -1084,13 +1139,10 @@ void update_sprites(void) {
         return;
     }
 
-    if ((anim_timer & 16) == 0) {
-        int16_t sx = ((int16_t)cur_x - cam_x) * 16;
-        int16_t sy = ((int16_t)cur_y - cam_y) * 16 + 16;
-        set_oam_16x16(0, sx, sy, 0, 0);
-    } else {
-        OAM[0].attr0 = OBJ_DISABLE;
-    }
+    // Smooth pulsing reticle cursor (always visible when moving, gently pulses when idle)
+    int16_t sx = ((int16_t)cur_x - cam_x) * 16;
+    int16_t sy = ((int16_t)cur_y - cam_y) * 16 + 16;
+    set_oam_16x16(0, sx, sy, 0, 0);
 
     for (i = 0; i < MAX_UNITS; i++) {
         if (units[i].active) {
@@ -1589,7 +1641,6 @@ void check_ruins(uint8_t owner, uint8_t x, uint8_t y) {
     }
 }
 
-// Unified Action Execution (used by both local inputs and incoming Linkboy packets!)
 void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty) {
     if (u_idx >= MAX_UNITS || !units[u_idx].active) return;
     Unit *u = &units[u_idx];
@@ -1791,11 +1842,9 @@ void start_new_game(uint8_t is_multiplayer) {
         science[2] = 4;
         tech_unlocked[2] = (p2_civ == CIV_VIKINGS) ? 2 : 0;
 
-        // Player 1 Starting Units (Top-Left)
         spawn_unit(1, UNIT_SETTLER, 2, 3);
         spawn_unit(1, UNIT_WARRIOR, 3, 3);
 
-        // Player 2 Starting Units (Bottom-Right)
         uint8_t p2x = cur_map_w - 3;
         uint8_t p2y = cur_map_h - 5;
         spawn_unit(2, UNIT_SETTLER, p2x, p2y);
@@ -1971,50 +2020,22 @@ void end_turn_multiplayer(uint8_t ending_player_id) {
     update_sprites();
 }
 
-void process_link_traffic(void) {
-    uint16_t rx = link_exchange_frame();
-    if (rx == 0 || rx == last_rx_word) return;
-    last_rx_word = rx;
+void move_map_cursor(uint16_t dir_mask) {
+    uint8_t moved = 0;
+    if ((dir_mask & KEY_LEFT) && cur_x > 0) { cur_x--; moved = 1; }
+    if ((dir_mask & KEY_RIGHT) && cur_x < cur_map_w - 1) { cur_x++; moved = 1; }
+    if ((dir_mask & KEY_UP) && cur_y > 0) { cur_y--; moved = 1; }
+    if ((dir_mask & KEY_DOWN) && cur_y < cur_map_h - 1) { cur_y++; moved = 1; }
 
-    uint8_t pkt_type = (rx >> 12) & 0x0F;
-    uint8_t arg1 = (rx >> 6) & 0x3F;
-    uint8_t arg2 = rx & 0x3F;
-
-    if (ui_mode == 8) {
-        uint8_t is_host = ((REG_SIOCNT_MP & 0x0004) == 0);
-        my_player_id = is_host ? 1 : 2;
-
-        if (pkt_type == PKT_HELLO) {
-            peer_civ = arg1 % NUM_CIVS;
-            if (!peer_ready) {
-                peer_ready = 1;
-                play_sfx(4);
-            }
-            draw_link_lobby();
-        } else if (!is_host && pkt_type == PKT_CONFIG) {
-            map_size_idx = arg1 % 3;
-            peer_civ = arg2 % NUM_CIVS;
-            peer_ready = 1;
-            draw_link_lobby();
-        } else if (!is_host && pkt_type == PKT_SEED_LO) {
-            link_seed_lo = (uint16_t)(rx & 0x0FFF);
-        } else if (!is_host && pkt_type == PKT_SEED_HI) {
-            link_seed_hi = (uint16_t)(rx & 0x0FFF);
-            start_new_game(1);
-        }
-    } else if (link_mode && ui_mode == 0) {
-        uint8_t enemy_id = (my_player_id == 1) ? 2 : 1;
-        if (pkt_type == PKT_MOVE) {
-            uint8_t u_idx = arg1 & 0x1F;
-            uint8_t tx = arg2 & 0x1F;
-            uint8_t ty = ((arg1 >> 5) << 5) | 0; // wait: pack (u_idx:5, tx:5, ty:2?) -> use 2-part or compact!
-            (void)ty;
-        }
+    if (moved) {
+        event_msg = 0;
+        play_sfx(1);
+        update_camera();
+        draw_hud();
     }
 }
 
 int main(void) {
-    uint8_t i;
     uint8_t pending_rx_u = 0;
 
     irqInit();
@@ -2036,9 +2057,11 @@ int main(void) {
         VBlankIntrWait();
         scanKeys();
         uint16_t pressed = keysDown();
+        uint16_t held = keysHeld();
         anim_timer++;
         rng_state = (rng_state << 1) ^ (rng_state >> 31) ^ (uint32_t)pressed ^ (uint32_t)REG_VCOUNT;
         update_music();
+        animate_visuals();
 
         // Continuous Linkboy Multi-Play polling when in Link Lobby or 2P Match
         if (ui_mode == 8 || link_mode) {
@@ -2102,6 +2125,29 @@ int main(void) {
                     }
                 }
             }
+        }
+
+        // Fast Map Cursor Auto-Repeat (DAS: 12-frame delay, then 1 tile every 4 frames)
+        if (ui_mode == 0 && !game_over) {
+            uint16_t dir_held = held & (KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN);
+            if (dir_held) {
+                if (dir_held != dpad_hold_dir) {
+                    dpad_hold_dir = dir_held;
+                    dpad_hold_timer = 0;
+                    move_map_cursor(dir_held);
+                } else {
+                    dpad_hold_timer++;
+                    if (dpad_hold_timer >= 12 && ((dpad_hold_timer - 12) % 4) == 0) {
+                        move_map_cursor(dir_held);
+                    }
+                }
+            } else {
+                dpad_hold_dir = 0;
+                dpad_hold_timer = 0;
+            }
+        } else {
+            dpad_hold_dir = 0;
+            dpad_hold_timer = 0;
         }
 
         if (pressed) {
@@ -2319,17 +2365,6 @@ int main(void) {
             }
             else if (ui_mode == 0) {
                 uint8_t my_turn = (!link_mode || active_turn_id == my_player_id);
-
-                if (pressed & (KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN)) {
-                    event_msg = 0;
-                    if ((pressed & KEY_LEFT) && cur_x > 0) cur_x--;
-                    if ((pressed & KEY_RIGHT) && cur_x < cur_map_w - 1) cur_x++;
-                    if ((pressed & KEY_UP) && cur_y > 0) cur_y--;
-                    if ((pressed & KEY_DOWN) && cur_y < cur_map_h - 1) cur_y++;
-                    play_sfx(1);
-                    update_camera();
-                    draw_hud();
-                }
 
                 if (pressed & (KEY_L | KEY_R)) {
                     ui_mode = 7;
