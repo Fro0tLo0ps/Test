@@ -1419,7 +1419,8 @@ void draw_tile_inspector(void) {
     print_banner_at(0, 15, line15, 50);
     print_banner_at(0, 16, line16, 48);
     print_banner_at(0, 17, line17, 48);
-    print_banner_at(0, 18, line18, 48);
+    print_banner_at(0, 18, line18, 49);
+    print_banner_at(0, 19, "", 48);
 }
 
 void draw_title_screen(void) {
