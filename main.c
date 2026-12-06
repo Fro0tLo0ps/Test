@@ -11,7 +11,8 @@
 #define TILE_OFFSET 64
 #define NUM_TECHS 6
 #define NUM_CIVS 4
-#define NUM_BUILD_ITEMS 9
+#define NUM_UNIT_BUILD_ITEMS 8
+#define NUM_BLDG_BUILD_ITEMS 3
 
 // GBA SRAM Save Address (8-bit bus only!)
 #define SRAM_ADDR ((volatile uint8_t *)0x0E000000)
@@ -50,6 +51,11 @@
 #define UNIT_HORSEMAN  6
 #define UNIT_SWORDSMAN 7
 #define UNIT_KNIGHT    8
+
+// City Building Bitmask Flags
+#define BLDG_LIBRARY 0x01
+#define BLDG_GRANARY 0x02
+#define BLDG_WALLS   0x04
 
 // Fog of War states
 #define FOG_UNEXPLORED 0
@@ -317,7 +323,7 @@ typedef struct {
 } Unit;
 
 typedef struct {
-    uint8_t active, owner, x, y, has_library;
+    uint8_t active, owner, x, y, buildings;
 } City;
 
 typedef struct {
@@ -369,6 +375,7 @@ uint8_t music_on = 1;
 uint8_t ui_mode = 3;
 uint8_t menu_idx = 0;
 uint8_t tech_scroll = 0;
+uint8_t city_tab = 0;    // 0 = UNITS tab, 1 = BUILDINGS tab
 uint8_t city_scroll = 0;
 uint8_t inspect_open = 0;
 uint8_t game_over = 0;
@@ -630,6 +637,7 @@ uint8_t load_game_from_sram(void) {
 
     selected_unit = -1;
     tech_scroll = 0;
+    city_tab = 0;
     city_scroll = 0;
     inspect_open = 0;
     game_over = 0;
@@ -1310,11 +1318,14 @@ void draw_tile_inspector(void) {
         sprintf(line18, "R OR B: CLOSE INSPECTOR");
     } else if (t == 5 || t == 6) {
         uint8_t is_mine = ((my_player_id == 1 && t == 5) || (my_player_id == 2 && t == 6));
-        uint8_t has_lib = (hover_c != -1) ? cities[hover_c].has_library : 0;
-        sprintf(line15, "%s (%u,%u) %s", is_mine ? "YOUR CITY" : "ENEMY CITADEL",
-                cur_x, cur_y, has_lib ? "[LIB]" : "");
+        uint8_t b = (hover_c != -1) ? cities[hover_c].buildings : 0;
+        sprintf(line15, "%s (%u,%u) %s%s%s", is_mine ? "YOUR CITY" : "ENEMY CITADEL",
+                cur_x, cur_y,
+                (b & BLDG_LIBRARY) ? "L" : "",
+                (b & BLDG_GRANARY) ? "G" : "",
+                (b & BLDG_WALLS)   ? "W" : "");
         sprintf(line16, "BASE YIELD: +4 PROD  +4 SCI");
-        sprintf(line17, is_mine ? "PRESS B TO BUILD UNITS/LIB" : "CAPTURE ALL CITADELS TO WIN");
+        sprintf(line17, is_mine ? "PRESS B TO BUILD UNITS/BLDGS" : "CAPTURE ALL CITADELS TO WIN");
         sprintf(line18, "R OR B: CLOSE INSPECTOR");
     } else if (t == 1) {
         sprintf(line15, "PLAINS (%u,%u)", cur_x, cur_y);
@@ -1499,7 +1510,7 @@ void draw_help_screen(void) {
     print_at(3, 2,  "====== HOW TO PLAY ======");
     print_at(3, 4,  "A: SELECT / MOVE / ATTACK");
     print_at(3, 5,  "B ON SETTLER: FOUND CITY");
-    print_at(3, 6,  "B ON CITY: BUILD UNITS/LIB");
+    print_at(3, 6,  "B ON CITY: UNITS/BUILDINGS");
     print_at(3, 7,  "R: INSPECT TILE/UNIT INFO");
     print_at(3, 8,  "SELECT: TECH   L: SYSTEM MENU");
     print_at(3, 9,  "START: END TURN");
@@ -1625,7 +1636,7 @@ void draw_tech_menu(void) {
 
 void draw_city_menu(void) {
     int8_t c_idx = city_at(cur_x, cur_y);
-    uint8_t has_lib = (c_idx != -1) ? cities[c_idx].has_library : 0;
+    uint8_t bldgs = (c_idx != -1) ? cities[c_idx].buildings : 0;
     uint8_t my_tech = tech_unlocked[my_player_id];
     uint8_t lib_sci = ((my_tech >= 5) ? 6 : 4) + ((player_civ == CIV_GREECE) ? 2 : 0);
     uint8_t settler_cost = (player_civ == CIV_EGYPT) ? 8 : 10;
@@ -1647,50 +1658,70 @@ void draw_city_menu(void) {
     sprintf(buf, "%s CITY (PROD: %u)", civ_names[player_civ], prod[my_player_id]);
     print_at(3, 1, buf);
 
-    for (row_idx = 0; row_idx < 4; row_idx++) {
-        item = city_scroll + row_idx;
-        if (item >= NUM_BUILD_ITEMS) break;
-        uint8_t y = 3 + row_idx * 3;
+    if (city_tab == 0) {
+        print_at(2, 3, ">[1. UNITS]    2. BUILDINGS");
+        for (row_idx = 0; row_idx < 4; row_idx++) {
+            item = city_scroll + row_idx;
+            if (item >= NUM_UNIT_BUILD_ITEMS) break;
+            uint8_t y = 5 + row_idx * 3;
 
-        if (item == 0) {
-            sprintf(item_line, "%c1. SCOUT     (4P)", (menu_idx == item) ? '>' : ' ');
-            sprintf(desc_line, "HP:%u ATK:%u MV:2 SIGHT:2", 2 + all_hp_b, 1 + all_atk_b);
-        } else if (item == 1) {
-            sprintf(item_line, "%c2. WARRIOR   (6P)", (menu_idx == item) ? '>' : ' ');
-            sprintf(desc_line, "HP:%u ATK:%u MV:1", 3 + inf_hp_b, 2 + inf_atk_b);
-        } else if (item == 2) {
-            sprintf(item_line, "%c3. ARCHER    (8P)", (menu_idx == item) ? '>' : ' ');
-            if (my_tech >= 1) sprintf(desc_line, "HP:%u ATK:%u RNG:2", 2 + all_hp_b, 2 + all_atk_b);
-            else sprintf(desc_line, "REQUIRES ARCHERY (T1)");
-        } else if (item == 3) {
-            sprintf(item_line, "%c4. HORSEMAN  (9P)", (menu_idx == item) ? '>' : ' ');
-            if (my_tech >= 1) sprintf(desc_line, "HP:%u ATK:%u MV:2 CAVALRY", 3 + all_hp_b, 3 + all_atk_b);
-            else sprintf(desc_line, "REQUIRES ARCHERY (T1)");
-        } else if (item == 4) {
-            sprintf(item_line, "%c5. SETTLER  (%uP)", (menu_idx == item) ? '>' : ' ', settler_cost);
-            sprintf(desc_line, "FOUNDS A NEW CITY");
-        } else if (item == 5) {
-            sprintf(item_line, "%c6. LIBRARY   (8P) %s", (menu_idx == item) ? '>' : ' ', has_lib ? "[OK]" : "");
-            sprintf(desc_line, "+%u SCIENCE PER TURN", lib_sci);
-        } else if (item == 6) {
-            sprintf(item_line, "%c7. SWORDSMAN(10P)", (menu_idx == item) ? '>' : ' ');
-            if (my_tech >= 4) sprintf(desc_line, "HP:%u ATK:%u HEAVY INF", 3 + inf_hp_b, 3 + inf_atk_b);
-            else sprintf(desc_line, "REQUIRES IRONWRK (T4)");
-        } else if (item == 7) {
-            sprintf(item_line, "%c8. CATAPULT (12P)", (menu_idx == item) ? '>' : ' ');
-            if (my_tech >= 5) sprintf(desc_line, "HP:%u ATK:%u RNG:2 SIEGE", 3 + all_hp_b, 4 + all_atk_b);
-            else sprintf(desc_line, "REQUIRES MATH (T5)");
-        } else {
-            sprintf(item_line, "%c9. KNIGHT   (14P)", (menu_idx == item) ? '>' : ' ');
-            if (my_tech >= 5) sprintf(desc_line, "HP:%u ATK:%u MV:2 HVY CAV", 4 + all_hp_b, 4 + all_atk_b);
-            else sprintf(desc_line, "REQUIRES MATH (T5)");
+            if (item == 0) {
+                sprintf(item_line, "%c1. SCOUT     (4P)", (menu_idx == item) ? '>' : ' ');
+                sprintf(desc_line, "HP:%u ATK:%u MV:2 SIGHT:2", 2 + all_hp_b, 1 + all_atk_b);
+            } else if (item == 1) {
+                sprintf(item_line, "%c2. WARRIOR   (6P)", (menu_idx == item) ? '>' : ' ');
+                sprintf(desc_line, "HP:%u ATK:%u MV:1", 3 + inf_hp_b, 2 + inf_atk_b);
+            } else if (item == 2) {
+                sprintf(item_line, "%c3. ARCHER    (8P)", (menu_idx == item) ? '>' : ' ');
+                if (my_tech >= 1) sprintf(desc_line, "HP:%u ATK:%u RNG:2", 2 + all_hp_b, 2 + all_atk_b);
+                else sprintf(desc_line, "REQUIRES ARCHERY (T1)");
+            } else if (item == 3) {
+                sprintf(item_line, "%c4. HORSEMAN  (9P)", (menu_idx == item) ? '>' : ' ');
+                if (my_tech >= 1) sprintf(desc_line, "HP:%u ATK:%u MV:2 CAVALRY", 3 + all_hp_b, 3 + all_atk_b);
+                else sprintf(desc_line, "REQUIRES ARCHERY (T1)");
+            } else if (item == 4) {
+                sprintf(item_line, "%c5. SETTLER  (%uP)", (menu_idx == item) ? '>' : ' ', settler_cost);
+                sprintf(desc_line, "FOUNDS A NEW CITY");
+            } else if (item == 5) {
+                sprintf(item_line, "%c6. SWORDSMAN(10P)", (menu_idx == item) ? '>' : ' ');
+                if (my_tech >= 4) sprintf(desc_line, "HP:%u ATK:%u HEAVY INF", 3 + inf_hp_b, 3 + inf_atk_b);
+                else sprintf(desc_line, "REQUIRES IRONWRK (T4)");
+            } else if (item == 6) {
+                sprintf(item_line, "%c7. CATAPULT (12P)", (menu_idx == item) ? '>' : ' ');
+                if (my_tech >= 5) sprintf(desc_line, "HP:%u ATK:%u RNG:2 SIEGE", 3 + all_hp_b, 4 + all_atk_b);
+                else sprintf(desc_line, "REQUIRES MATH (T5)");
+            } else {
+                sprintf(item_line, "%c8. KNIGHT   (14P)", (menu_idx == item) ? '>' : ' ');
+                if (my_tech >= 5) sprintf(desc_line, "HP:%u ATK:%u MV:2 HVY CAV", 4 + all_hp_b, 4 + all_atk_b);
+                else sprintf(desc_line, "REQUIRES MATH (T5)");
+            }
+
+            print_at(2, y, item_line);
+            print_at(5, y + 1, desc_line);
         }
-
-        print_at(2, y, item_line);
-        print_at(5, y + 1, desc_line);
+    } else {
+        print_at(2, 3, " 1. UNITS    >[2. BUILDINGS]");
+        for (row_idx = 0; row_idx < NUM_BLDG_BUILD_ITEMS; row_idx++) {
+            uint8_t y = 5 + row_idx * 3;
+            if (row_idx == 0) {
+                sprintf(item_line, "%c1. LIBRARY   (8P) %s", (menu_idx == 0) ? '>' : ' ',
+                        (bldgs & BLDG_LIBRARY) ? "[DONE]" : "");
+                sprintf(desc_line, "+%u SCIENCE PER TURN", lib_sci);
+            } else if (row_idx == 1) {
+                sprintf(item_line, "%c2. GRANARY  (10P) %s", (menu_idx == 1) ? '>' : ' ',
+                        (bldgs & BLDG_GRANARY) ? "[DONE]" : "");
+                sprintf(desc_line, "+2 PRODUCTION PER TURN");
+            } else {
+                sprintf(item_line, "%c3. WALLS    (10P) %s", (menu_idx == 2) ? '>' : ' ',
+                        (bldgs & BLDG_WALLS) ? "[DONE]" : "");
+                sprintf(desc_line, "+1 CITY DEFENSE & HEAL");
+            }
+            print_at(2, y, item_line);
+            print_at(5, y + 1, desc_line);
+        }
     }
 
-    print_at(2, 17, "UP/DN:SCROLL  A:BUILD  B:MAP");
+    print_at(1, 18, "L/R:TAB  U/D:MOVE  A:BUILD B:MAP");
 }
 
 uint8_t found_city(uint8_t owner, uint8_t x, uint8_t y) {
@@ -1702,7 +1733,7 @@ uint8_t found_city(uint8_t owner, uint8_t x, uint8_t y) {
             cities[i].owner = owner;
             cities[i].x = x;
             cities[i].y = y;
-            cities[i].has_library = 0;
+            cities[i].buildings = 0;
             world[y][x] = (owner == 1) ? 5 : 6;
             return 1;
         }
@@ -1782,6 +1813,14 @@ uint8_t find_ai_city_site(uint8_t sx, uint8_t sy, uint8_t *out_x, uint8_t *out_y
     return found;
 }
 
+uint8_t get_city_defense_bonus(uint8_t owner, uint8_t x, uint8_t y) {
+    int8_t c_idx = city_at(x, y);
+    uint8_t owner_civ = get_owner_civ(owner);
+    uint8_t def = ((tech_unlocked[owner] >= 3) ? 1 : 0) + ((owner_civ == CIV_EGYPT) ? 1 : 0);
+    if (c_idx != -1 && (cities[c_idx].buildings & BLDG_WALLS)) def += 1;
+    return def;
+}
+
 void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uint8_t allow_attack, uint8_t ai_atk) {
     int8_t dx, dy;
     uint8_t ux = units[u_idx].x;
@@ -1801,10 +1840,9 @@ void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uin
                 int8_t target = unit_at((uint8_t)nx, (uint8_t)ny);
                 if (target != -1 && units[target].owner == 1) {
                     uint8_t dmg = ai_atk;
-                    uint8_t city_def = ((tech_unlocked[1] >= 3) ? 1 : 0)
-                                     + ((player_civ == CIV_EGYPT) ? 1 : 0);
-                    if (world[ny][nx] == 5 && city_def > 0) {
-                        dmg = (dmg > city_def) ? (dmg - city_def) : 1;
+                    if (world[ny][nx] == 5) {
+                        uint8_t city_def = get_city_defense_bonus(1, (uint8_t)nx, (uint8_t)ny);
+                        if (city_def > 0) dmg = (dmg > city_def) ? (dmg - city_def) : 1;
                     }
                     play_sfx(3);
                     if (units[target].hp <= dmg) units[target].active = 0;
@@ -1819,7 +1857,7 @@ void ai_step_toward(uint8_t u_idx, uint8_t tx, uint8_t ty, uint8_t can_sail, uin
                     int8_t cap_c = city_at((uint8_t)nx, (uint8_t)ny);
                     if (cap_c != -1) {
                         cities[cap_c].owner = 2;
-                        cities[cap_c].has_library = 0;
+                        cities[cap_c].buildings = 0;
                     }
                     world[ny][nx] = 6;
                     event_msg = 3;
@@ -1894,9 +1932,7 @@ void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty
     uint8_t enemy_id = (actor_id == 1) ? 2 : 1;
     uint8_t enemy_city_tile = (actor_id == 1) ? 6 : 5;
     uint8_t friendly_city_tile = (actor_id == 1) ? 5 : 6;
-    uint8_t enemy_civ = get_owner_civ(enemy_id);
     uint8_t actor_tech = tech_unlocked[actor_id];
-    uint8_t enemy_tech = tech_unlocked[enemy_id];
 
     int8_t target_u = unit_at(tx, ty);
     uint8_t dist_x = iabs((int8_t)tx - (int8_t)u->x);
@@ -1914,10 +1950,10 @@ void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty
         uint8_t passable = (world[ty][tx] != 4 || actor_tech >= 2);
         if (passable) {
             if (target_u != -1 && units[target_u].owner == enemy_id) {
-                uint8_t city_def = ((enemy_tech >= 3) ? 1 : 0) + ((enemy_civ == CIV_EGYPT) ? 1 : 0);
                 uint8_t dmg = atk;
-                if (world[ty][tx] == enemy_city_tile && city_def > 0) {
-                    dmg = (dmg > city_def) ? (dmg - city_def) : 1;
+                if (world[ty][tx] == enemy_city_tile) {
+                    uint8_t city_def = get_city_defense_bonus(enemy_id, tx, ty);
+                    if (city_def > 0) dmg = (dmg > city_def) ? (dmg - city_def) : 1;
                 }
                 play_sfx(3);
                 if (units[target_u].hp <= dmg) {
@@ -1940,7 +1976,7 @@ void execute_unit_action(uint8_t actor_id, uint8_t u_idx, uint8_t tx, uint8_t ty
                     int8_t cap_c = city_at(tx, ty);
                     if (cap_c != -1) {
                         cities[cap_c].owner = actor_id;
-                        cities[cap_c].has_library = 0;
+                        cities[cap_c].buildings = 0;
                     }
                     world[ty][tx] = friendly_city_tile;
                     u->moves = 0;
@@ -1970,38 +2006,47 @@ void execute_found_city(uint8_t actor_id, uint8_t u_idx) {
     }
 }
 
-void execute_city_build(uint8_t actor_id, uint8_t cx, uint8_t cy, uint8_t item_idx) {
+// Encoded build_code:
+// 0..7   = Units (Scout, Warrior, Archer, Horseman, Settler, Swordsman, Catapult, Knight)
+// 16..18 = Buildings (16=Library, 17=Granary, 18=Walls)
+void execute_city_build(uint8_t actor_id, uint8_t cx, uint8_t cy, uint8_t build_code) {
     int8_t c_idx = city_at(cx, cy);
     if (c_idx == -1 || cities[c_idx].owner != actor_id) return;
     uint8_t actor_civ = get_owner_civ(actor_id);
     uint8_t actor_tech = tech_unlocked[actor_id];
     uint8_t settler_cost = (actor_civ == CIV_EGYPT) ? 8 : 10;
 
-    if (item_idx == 5) {
-        if (prod[actor_id] >= 8 && !cities[c_idx].has_library) {
+    if (build_code >= 16) {
+        if (build_code == 16 && prod[actor_id] >= 8 && !(cities[c_idx].buildings & BLDG_LIBRARY)) {
             prod[actor_id] -= 8;
-            cities[c_idx].has_library = 1;
+            cities[c_idx].buildings |= BLDG_LIBRARY;
+        } else if (build_code == 17 && prod[actor_id] >= 10 && !(cities[c_idx].buildings & BLDG_GRANARY)) {
+            prod[actor_id] -= 10;
+            cities[c_idx].buildings |= BLDG_GRANARY;
+        } else if (build_code == 18 && prod[actor_id] >= 10 && !(cities[c_idx].buildings & BLDG_WALLS)) {
+            prod[actor_id] -= 10;
+            cities[c_idx].buildings |= BLDG_WALLS;
         }
         return;
     }
 
     if (unit_at(cx, cy) != -1) return;
 
-    if (item_idx == 0 && prod[actor_id] >= 4) {
+    if (build_code == 0 && prod[actor_id] >= 4) {
         prod[actor_id] -= 4; spawn_unit(actor_id, UNIT_SCOUT, cx, cy);
-    } else if (item_idx == 1 && prod[actor_id] >= 6) {
+    } else if (build_code == 1 && prod[actor_id] >= 6) {
         prod[actor_id] -= 6; spawn_unit(actor_id, UNIT_WARRIOR, cx, cy);
-    } else if (item_idx == 2 && actor_tech >= 1 && prod[actor_id] >= 8) {
+    } else if (build_code == 2 && actor_tech >= 1 && prod[actor_id] >= 8) {
         prod[actor_id] -= 8; spawn_unit(actor_id, UNIT_ARCHER, cx, cy);
-    } else if (item_idx == 3 && actor_tech >= 1 && prod[actor_id] >= 9) {
+    } else if (build_code == 3 && actor_tech >= 1 && prod[actor_id] >= 9) {
         prod[actor_id] -= 9; spawn_unit(actor_id, UNIT_HORSEMAN, cx, cy);
-    } else if (item_idx == 4 && prod[actor_id] >= settler_cost) {
+    } else if (build_code == 4 && prod[actor_id] >= settler_cost) {
         prod[actor_id] -= settler_cost; spawn_unit(actor_id, UNIT_SETTLER, cx, cy);
-    } else if (item_idx == 6 && actor_tech >= 4 && prod[actor_id] >= 10) {
+    } else if (build_code == 5 && actor_tech >= 4 && prod[actor_id] >= 10) {
         prod[actor_id] -= 10; spawn_unit(actor_id, UNIT_SWORDSMAN, cx, cy);
-    } else if (item_idx == 7 && actor_tech >= 5 && prod[actor_id] >= 12) {
+    } else if (build_code == 6 && actor_tech >= 5 && prod[actor_id] >= 12) {
         prod[actor_id] -= 12; spawn_unit(actor_id, UNIT_CATAPULT, cx, cy);
-    } else if (item_idx == 8 && actor_tech >= 5 && prod[actor_id] >= 14) {
+    } else if (build_code == 7 && actor_tech >= 5 && prod[actor_id] >= 14) {
         prod[actor_id] -= 14; spawn_unit(actor_id, UNIT_KNIGHT, cx, cy);
     }
 }
@@ -2042,8 +2087,9 @@ void collect_player_income(uint8_t owner) {
         if (cities[i].active && cities[i].owner == owner) {
             uint8_t mtn_bonus = count_adj_terrain(cities[i].x, cities[i].y, 3) * 3;
             uint8_t for_bonus = count_adj_terrain(cities[i].x, cities[i].y, 2) * 2;
-            uint8_t lib_bonus = cities[i].has_library ? lib_sci : 0;
-            prod[owner] += 4 + for_bonus + masonry_bonus + civ_prod_bonus;
+            uint8_t lib_bonus = (cities[i].buildings & BLDG_LIBRARY) ? lib_sci : 0;
+            uint8_t gran_bonus = (cities[i].buildings & BLDG_GRANARY) ? 2 : 0;
+            prod[owner] += 4 + for_bonus + masonry_bonus + civ_prod_bonus + gran_bonus;
             science[owner] += 4 + mtn_bonus + lib_bonus + civ_sci_bonus;
         }
     }
@@ -2051,7 +2097,10 @@ void collect_player_income(uint8_t owner) {
         if (units[i].active && units[i].owner == owner) {
             units[i].moves = get_unit_max_moves(units[i].type);
             if (world[units[i].y][units[i].x] == city_tile && units[i].hp < units[i].max_hp) {
-                units[i].hp++;
+                int8_t c_idx = city_at(units[i].x, units[i].y);
+                uint8_t heal = (c_idx != -1 && (cities[c_idx].buildings & BLDG_WALLS)) ? 2 : 1;
+                units[i].hp += heal;
+                if (units[i].hp > units[i].max_hp) units[i].hp = units[i].max_hp;
             }
         }
     }
@@ -2082,6 +2131,7 @@ void start_new_game(uint8_t is_multiplayer) {
     turn = 1;
     active_turn_id = 1;
     tech_scroll = 0;
+    city_tab = 0;
     city_scroll = 0;
     inspect_open = 0;
     game_over = 0;
@@ -2712,6 +2762,7 @@ int main(void) {
                         inspect_open = 0;
                         selected_unit = -1;
                         ui_mode = 2;
+                        city_tab = 0;
                         menu_idx = 0;
                         city_scroll = 0;
                         play_sfx(2);
@@ -2769,15 +2820,21 @@ int main(void) {
                 int8_t c_idx = city_at(cur_x, cur_y);
                 uint8_t my_tech = tech_unlocked[my_player_id];
                 uint8_t settler_cost = (player_civ == CIV_EGYPT) ? 8 : 10;
+                uint8_t list_count = (city_tab == 0) ? NUM_UNIT_BUILD_ITEMS : NUM_BLDG_BUILD_ITEMS;
 
-                if (pressed & KEY_UP) {
+                if (pressed & (KEY_LEFT | KEY_RIGHT | KEY_L | KEY_R)) {
+                    city_tab = !city_tab;
+                    menu_idx = 0;
+                    city_scroll = 0;
+                    play_sfx(2);
+                } else if (pressed & KEY_UP) {
                     if (menu_idx > 0) menu_idx--;
-                    else menu_idx = NUM_BUILD_ITEMS - 1;
+                    else menu_idx = list_count - 1;
                     if (menu_idx < city_scroll) city_scroll = menu_idx;
                     else if (menu_idx >= city_scroll + 4) city_scroll = menu_idx - 3;
                     play_sfx(1);
                 } else if (pressed & KEY_DOWN) {
-                    if (menu_idx < NUM_BUILD_ITEMS - 1) menu_idx++;
+                    if (menu_idx < list_count - 1) menu_idx++;
                     else menu_idx = 0;
                     if (menu_idx < city_scroll) city_scroll = menu_idx;
                     else if (menu_idx >= city_scroll + 4) city_scroll = menu_idx - 3;
@@ -2786,23 +2843,32 @@ int main(void) {
 
                 if (pressed & KEY_A) {
                     uint8_t built = 0;
-                    if (menu_idx == 5) {
-                        if (prod[my_player_id] >= 8 && c_idx != -1 && !cities[c_idx].has_library) built = 1;
+                    uint8_t build_code = menu_idx;
+
+                    if (city_tab == 1) {
+                        uint8_t bldgs = (c_idx != -1) ? cities[c_idx].buildings : 0;
+                        if (menu_idx == 0 && prod[my_player_id] >= 8 && !(bldgs & BLDG_LIBRARY)) {
+                            built = 1; build_code = 16;
+                        } else if (menu_idx == 1 && prod[my_player_id] >= 10 && !(bldgs & BLDG_GRANARY)) {
+                            built = 1; build_code = 17;
+                        } else if (menu_idx == 2 && prod[my_player_id] >= 10 && !(bldgs & BLDG_WALLS)) {
+                            built = 1; build_code = 18;
+                        }
                     } else if (unit_at(cur_x, cur_y) == -1) {
                         if (menu_idx == 0 && prod[my_player_id] >= 4) built = 1;
                         else if (menu_idx == 1 && prod[my_player_id] >= 6) built = 1;
                         else if (menu_idx == 2 && my_tech >= 1 && prod[my_player_id] >= 8) built = 1;
                         else if (menu_idx == 3 && my_tech >= 1 && prod[my_player_id] >= 9) built = 1;
                         else if (menu_idx == 4 && prod[my_player_id] >= settler_cost) built = 1;
-                        else if (menu_idx == 6 && my_tech >= 4 && prod[my_player_id] >= 10) built = 1;
-                        else if (menu_idx == 7 && my_tech >= 5 && prod[my_player_id] >= 12) built = 1;
-                        else if (menu_idx == 8 && my_tech >= 5 && prod[my_player_id] >= 14) built = 1;
+                        else if (menu_idx == 5 && my_tech >= 4 && prod[my_player_id] >= 10) built = 1;
+                        else if (menu_idx == 6 && my_tech >= 5 && prod[my_player_id] >= 12) built = 1;
+                        else if (menu_idx == 7 && my_tech >= 5 && prod[my_player_id] >= 14) built = 1;
                     }
 
                     if (built) {
-                        execute_city_build(my_player_id, cur_x, cur_y, menu_idx);
+                        execute_city_build(my_player_id, cur_x, cur_y, build_code);
                         if (link_mode) {
-                            queue_link_packet(make_pkt(PKT_HELLO, menu_idx, 0));
+                            queue_link_packet(make_pkt(PKT_HELLO, build_code, 0));
                             queue_link_packet(make_pkt(PKT_BUILD, cur_x, cur_y));
                         }
                         play_sfx(4);
